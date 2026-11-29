@@ -10,6 +10,7 @@ references:
   - evals/review/README.md (case tiers, the escape-review process, the in-session-control and power rules)
   - Sashiko, https://github.com/sashiko-dev/sashiko — `designs/DESIGN_PARALLEL_POST_VERIFICATION.md`, `docs/benchmarking.md` (read at commit 4058863, v0.9.5)
   - ReviewBench, https://github.com/review-bench/ReviewBench — `docs/METHODOLOGY.md`, `docs/JUDGING_INPUT.md`, `docs/OFFLINE_EVAL.md`, `AGENT_CONTRACT.md` (read 2026-11-24)
+  - CRBugBench — Yang et al., "(When) Should a Software Factory be Lights-off? Benchmarking Code Review Agents on Bug Detection", arXiv:2610.13668v1, and https://github.com/malusamayo/CRBugBench (read 2026-11-29)
 labels: [lithos-loom, story-develop, review, eval, planning]
 ---
 
@@ -143,6 +144,27 @@ What it does not measure, stated up front because it bounds every reading:
   half the PRs, and another reviewer fetched them from the unauthenticated
   GitHub API, so withholding a token does not help.
 
+### CRBugBench: priors on effect size and on where a miss happens
+
+"(When) Should a Software Factory be Lights-off?" (Yang et al., Microsoft,
+arXiv:2610.13668, October 2026) scores review agents on 1,000 open-source
+review tasks whose ground truth is one human-verified bug each, either
+caught in review or fixed after merge. It measures recall only, on models a
+generation behind loom's, and its multi-agent arms ran on one model. Three
+of its results bear on this PRD:
+
+- **Most misses are diagnosis, not coverage.** 95.6% of runs opened the file
+  holding the defect, 80.2% wrote a finding on that file, and 56.2%
+  identified the bug.
+- **More agents buy little.** Ensembles of three or five reviews, a second
+  agent refining the first's review, and an orchestrator with sub-agents
+  moved top-five detection by between −3.7 and +6.0 points, at two to five
+  and a half times the cost. A mixed-model ensemble did no better than a
+  same-model one.
+- **A second pass over a review is worth low single digits**: +1.4 and +3.0
+  points on its two tracks at about twice the cost, in line with Sashiko's
+  1.4.
+
 ## Problem statement
 
 1. A miss has **no recorded cause**, so every coverage candidate is argued
@@ -215,6 +237,23 @@ Not in scope, and not possible after this PRD:
        that the reviewer never looked at the defective path.
      - *unknown*: the section was missing or malformed, or the judge call
        failed. Counted and listed, never folded into another cause.
+   - **Two facts that need no judge**, recorded beside the cause for every
+     miss. Every case already declares the files its expected finding sits
+     in.
+     - *A finding on the defect's file?* Read from the review report: did
+       any finding of the sample name one of those files. A finding on the
+       right file with the wrong diagnosis is a different miss from no
+       finding there at all. This is derivable from every retained report
+       today with `eval rescore --no-judge`, before anything else in D1 is
+       built.
+     - *Read beyond the diff?* Read from the reviewer's transcript: did the
+       reviewer open one of those files, not only see its hunks in the
+       diff. Recorded into the report at run time, because eval reports do
+       not retain transcripts.
+
+     CRBugBench's split is the model (*Evidence*). It is what makes *no
+     matching dismissal recorded* readable: never opened, opened with no
+     finding, or a finding with the wrong diagnosis.
    - Observability only. An empty section is valid ("none"); a missing or
      malformed one is recorded and never fails or re-prompts a run. This is
      deliberately weaker than the `## Criteria` contract.
@@ -226,8 +265,9 @@ Not in scope, and not possible after this PRD:
      any project enables it.
    - **The reading**, fixed before the run: one arm over the 17 frontier
      cases at K=5 with the section on. Report the pooled count of misses,
-     the count under each cause, the audit-eligible share with its Wilson
-     interval, and the cases the eligible misses fall in. Unknowns stay in
+     the count under each cause, the two judge-free facts for each miss, the
+     audit-eligible share with its Wilson interval, and the cases the
+     eligible misses fall in. Unknowns stay in
      the denominator, so they count against the build rule; the share is
      also shown with them counted as eligible, as its upper bound. Every
      recorded dismissal is reported too, matched or not, with its basis and
@@ -255,6 +295,14 @@ Not in scope, and not possible after this PRD:
      ReviewBench is cloned beside loom, never vendored; the reading records
      its commit, the judge provider and model, loom's resolved panel, and
      the cost per PR of each arm.
+   - **The generalist arm needs one small change.** The brief-less
+     `code-quality` reviewer is selectable today only in `eval review`;
+     `develop review --reviewer` accepts the five personas and rejects it
+     (checked 2026-11-29). D2 makes it selectable in `develop review` as
+     well, with its `docs/cli/review.md` and SPEC entries. Also checked:
+     `format` is not a standalone gate check and takes no `--check-state`
+     override, so "every gate check off" means lint, typecheck, sast and
+     test.
    - `out-of-scope` findings are written to a separate directory and left
      out of the primary score, matching the eval harness's rule that a
      deferral is an escape.
@@ -344,10 +392,18 @@ Not in scope, and not possible after this PRD:
      session and drifting between them. A second judge pass with
      `--exclude-producer` for the reviewer's own engine family is recorded
      as a diagnostic.
-   - Expected resolution for this between-panel contrast, to be replaced by
-     the paired bootstrap figure: about 11 points of recall on 342 findings
-     before clustering, about 4 on the full set. It is not D3's bar; D3
-     states its own.
+   - **Expected effect against resolution, stated before the run.** The
+     resolution of this between-panel contrast, to be replaced by the paired
+     bootstrap figure, is about 11 points of recall on 342 findings before
+     clustering, and about 4 on the full set. The only outside prior for
+     several agents against one is CRBugBench's −3.7 to +6.0 points
+     (*Evidence*). So the expected result on the test set is no detectable
+     difference, and it is read as "any gain is under the stated resolution,
+     at this multiple of the cost per PR", never as "the panel adds
+     nothing". The test-set run still earns its price: it proves the adapter
+     and the leak controls, prices an arm, and gives the per-PR variance
+     that sizes a full-set run. Whether to pay for that run is the decision
+     this reading feeds. None of this is D3's bar; D3 states its own.
 
 3. **D3 — Audit the dismissals that rest on unread code.** *Built only if
    D1's reading meets the rule below.* As the operator, I want each
@@ -456,7 +512,15 @@ becomes a candidate with a number behind it. Today it has none.
 3. **ReviewBench is a second instrument, not a target.** It measures generic
    bug-finding. `eval review` stays the instrument for acceptance-criteria
    audit and for loom's own blind-spot classes, and its floor stays the
-   regression gate.
+   regression gate. **CRBugBench was considered and is not carried.** Its
+   ground truth is human-verified and it has a track of bugs that escaped
+   human review, both of which ReviewBench lacks. But the public repository
+   is a rebuild from the paper's description with no licence; its tasks are
+   Harbor-format with the judge inside the container; one repository's
+   history is up to 19 GB; and with one known bug per task it cannot count
+   the false positives D3's rule needs. It is the candidate second
+   instrument for recall if ReviewBench's machine-produced golden set
+   proves to be the limit.
 4. **No default changes on this PRD's authority.** D1's section and D3's
    audit are switches that default off; turning either on for a project is a
    decision taken on the readings.
@@ -505,6 +569,9 @@ that closed it, or recorded as inconclusive with the switch left off.
 7. D2 detects network fetches and does not block them. Is that enough for
    a first baseline, with egress blocking added only if the run drops more
    than two PRs for it?
+8. D2's panel contrast is expected to be unreadable on the 25-PR test set.
+   Run it anyway for the adapter, the price and the variance, as proposed,
+   or go straight to a subset of the 219 sized for a 3 to 5 point effect?
 
 ## Provenance
 
@@ -515,3 +582,4 @@ that closed it, or recorded as inconclusive with the switch left off.
 | false-positive count | the review of Sashiko's per-finding verification | 2026-11-24 |
 | D1's four causes; D2's leak controls, completeness and claim limits; D3's nested A/B and decision rule | the review on PR #466 | 2026-11-25 |
 | D2 detects network fetches instead of blocking egress | Dave, on the cost of a container-network option for one benchmark | 2026-11-25 |
+| D1's two judge-free facts; D2's expected effect against its resolution; CRBugBench considered | Dave's question on the CRBugBench paper (arXiv:2610.13668) | 2026-11-29 |
