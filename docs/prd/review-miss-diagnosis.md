@@ -16,12 +16,13 @@ labels: [lithos-loom, story-develop, review, eval, planning]
 
 # Review miss diagnosis
 
-> **Status (2026-11-30).** Draft for Dave's review, revised after two
+> **Status (2026-11-30).** Draft for Dave's review, revised after three
 > reviews on PR #466: 2026-11-25 (what the build rule counts, benchmark
 > isolation, the noise guardrail, D3's own decision rule, report
-> completeness, and what the baseline may claim) and 2026-11-29 (the unit
+> completeness, and what the baseline may claim), 2026-11-29 (the unit
 > of diagnosis, the audit's operational scope, sizing D3 for its decision,
-> reading a D2 non-detection, and transcript coverage). Three stories, none with
+> reading a D2 non-detection, and transcript coverage) and 2026-11-30
+> (which audit promotions block). Three stories, none with
 > a Lithos task yet: tasks are filed after this document merges, tagged
 > `prd:review-miss-diagnosis`. Nothing here has been built or run. The
 > thresholds marked *proposed* are mine and are listed again under *Open
@@ -227,8 +228,8 @@ Not in scope, and not possible after this PRD:
    and pooled over the frontier, so that the next coverage candidate is
    chosen on a count.
    - **The unit is one uncaught expected defect, not one run.** Nine of the
-     17 frontier cases declare more than one expected defect (eight declare
-     two, `lens26-related-contract` three; 27 in all), and the harness
+     17 frontier cases declare two expected defects and the other eight
+     declare one (26 in all), and the harness
      scores a run caught only when every one of them matches. A sample of
      `lens34-truncation` that reports the false truncation warning and
      misses the overlap ordering has one miss, the overlap ordering, and a
@@ -283,7 +284,7 @@ Not in scope, and not possible after this PRD:
      change is a lever: the six floor cases must stay `ok` with it on before
      any project enables it.
    - **The reading**, fixed before the run: one arm over the 17 frontier
-     cases at K=5 with the section on, which is 135 chances to miss an
+     cases at K=5 with the section on, which is 130 chances to miss an
      expected defect. Report the pooled count of misses,
      the count under each cause, the two judge-free facts for each miss, the
      audit-eligible share with its Wilson interval, and the cases the
@@ -459,28 +460,52 @@ Not in scope, and not possible after this PRD:
    review scope, and one question: quote the code that makes
    this failure impossible across every caller, or state the path on which it
    happens; with `upheld` requiring the quoted code and `promoted` becoming
-   an ordinary finding from an `audit` reviewer under the project's severity
-   threshold, so that a defect the panel saw and rationalised away costs one
+   a finding from an `audit` reviewer under the blocking threshold of the
+   reviewer whose dismissal it was, so that a defect the panel saw and rationalised away costs one
    short session instead of an escape.
    - One entry per session, capped per reviewer round (default proposed: 5,
      highest severity first, ties in the order written). Sashiko's evidence
      against a shared verifier is the reason for one-per-session.
-   - **A promotion is judged in the story's operational model, like any
-     other finding.** The audit prompt carries the two blocks every reviewer
-     prompt carries: the effective acceptance criteria and
-     `develop_review_scope`. The auditor sets the promoted finding's
-     severity under the reviewers' rules and is not bound by the severity
-     the dismissal recorded. So a failure path that needs an actor neither
-     block names is minor at most and does not block, and a real defect
-     that is not this change's to fix is promoted as `out-of-scope` with its
-     reason, as a reviewer would file it. Without the two blocks the auditor
-     can narrow a suspected race to a second invocation by the operator and
+   - **A promotion is judged in the story's operational model.** The audit
+     prompt carries the two blocks every reviewer prompt carries: the
+     effective acceptance criteria and `develop_review_scope`. The auditor
+     sets the promoted finding's severity under the reviewers' rules and is
+     not bound by the severity the dismissal recorded. A real defect that is
+     not this change's to fix is promoted as `out-of-scope` with its reason,
+     as a reviewer would file it. Without the two blocks the auditor can
+     narrow a suspected race to a second invocation by the operator and
      promote it as blocking with no way to know the project excludes that.
      This is the class that stalled five runs in 2026-09 at $495 between
-     them (`review_scope.py`). A hermetic test asserts both blocks render in
-     the audit prompt. ReviewBench PRs carry no scope, so its
-     false-promotion count does not test this cap; the first project to
-     turn the audit on is where it is observed.
+     them (`review_scope.py`).
+   - **Which promotions block.** Blocking thresholds in loom are per
+     reviewer, and the `audit` reviewer has none of its own.
+     - *An ordinary promotion takes the threshold of the reviewer whose
+       dismissal it came from.* It blocks exactly when the same finding
+       from that reviewer would have. D1 counts eligibility against the
+       same threshold, so what the build rule counts is what can block.
+     - *An out-of-model promotion never blocks, at any threshold.* A
+       promotion is out-of-model when its failure path needs an actor or a
+       condition that neither the acceptance criteria nor the review scope
+       puts in scope: a second host, say, or a second invocation of a
+       command the operator runs by hand. The auditor marks it in a
+       structured field and names the actor. The orchestrator records it at
+       `minor` and keeps it out of the blocking set. The cap at `minor`
+       would not do this alone: `security`, `test-quality` and
+       `dependency-hygiene` block at `minor`, and there is no severity
+       below it. With no review scope set, no promotion is out-of-model.
+     - *This is stricter than the rule for reviewers, on purpose*
+       (*proposed*). An out-of-model finding from a reviewer that blocks at
+       `minor` still blocks today, and leaves through the coder's
+       `needs-decision` or dispute route. The audit is an addition whose
+       ship rule limits false blocking promotions, so it does not get to
+       start that route.
+     - Hermetic tests cover: both blocks render in the audit prompt; a
+       `minor` promotion from a reviewer that blocks at `minor` blocks; the
+       same promotion marked out-of-model does not; a `minor` promotion
+       from a reviewer that blocks at `major` does not.
+     - ReviewBench PRs carry no scope, so its false-promotion count does
+       not exercise the out-of-model rule; the first project to turn the
+       audit on is where it is observed.
    - Inside the shared panel-round primitive, so story-develop, `converge`,
      `develop review` and `eval review` all exercise the same code.
    - Per-project switch, default off.
@@ -507,8 +532,9 @@ Not in scope, and not possible after this PRD:
      - *recovered*: promoted findings matching a golden true positive that
        no panel finding matched, as a share of the golden true positives.
        This is the gain in grounded recall.
-     - *false blocking promotions*: promoted findings at blocking severity
-       that match a golden false positive, or match nothing and are
+     - *false blocking promotions*: promoted findings that block under the
+       rule above and
+       match a golden false positive, or match nothing and are
        classified false positive, per PR. *True* blocking promotions are
        counted the same way.
 
@@ -528,8 +554,12 @@ Not in scope, and not possible after this PRD:
      minimum worthwhile gain is not enough. Against a 2.5-point bar, an
      interval of +0.2 to +4.8 excludes zero and still ends *inconclusive*.
      The run is sized so that both ends of the rule below can be reached.
-     *Proposed*: an 80% chance of *ship* if the true gain is twice the bar,
-     and an 80% chance of *closed* if it is zero. Under a normal
+     *Proposed*: 80% power on the recall criterion at each end. That is an
+     80% chance that the lower bound of *recovered* clears the bar if the
+     true gain is twice the bar, and an 80% chance that its upper bound
+     falls below the bar if the true gain is zero. It is not an 80% chance
+     of *ship*: shipping also needs the false-promotion limit and the floor
+     check to pass. Under a normal
      approximation both need the projected 90% interval to reach no further
      than about two-thirds of the bar on each side of the estimate. A true
      gain between the two references most often ends inconclusive, and
@@ -635,8 +665,8 @@ that closed it, or recorded as inconclusive with the switch left off.
    2 cases); the minimum worthwhile gain (recall at no worse than twice the
    panel's price); the ship bound (the 90% lower bound at or above that
    gain); the noise limit (one false blocking promotion per ten PRs, and
-   fewer false than true); the sizing references (80% to ship at twice the
-   bar, 80% to close at zero). The last one decides whether a gain of
+   fewer false than true); the sizing references (80% power on the recall
+   criterion at twice the bar and at zero). The last one decides whether a gain of
    Sashiko's size can be resolved at all, and what that costs.
 2. Should D1's switch be a project-context key like `develop_brief_review`,
    or eval-only until D3 is decided? The section costs every reviewer turn
@@ -658,6 +688,9 @@ that closed it, or recorded as inconclusive with the switch left off.
    on the 25-PR test set.
    Run it anyway for the adapter, the price and the variance, as proposed,
    or go straight to a subset of the 219 sized for a 3 to 5 point effect?
+9. Should an out-of-model promotion never block, as proposed, or behave as
+   it would from the source reviewer, where at a `minor` threshold it
+   blocks and leaves through the coder's `needs-decision` route?
 
 ## Provenance
 
@@ -670,3 +703,4 @@ that closed it, or recorded as inconclusive with the switch left off.
 | D2 detects network fetches instead of blocking egress | Dave, on the cost of a container-network option for one benchmark | 2026-11-25 |
 | D1's two judge-free facts; D2's expected effect against its resolution; CRBugBench considered | Dave's question on the CRBugBench paper (arXiv:2610.13668) | 2026-11-29 |
 | D1's unit of diagnosis and the cap in audit eligibility; D2's transcript coverage and the reading of a non-detection; D3's scope blocks and decision sizing | the second review on PR #466 | 2026-11-29 |
+| D3's blocking rule for promotions; the frontier count corrected to 26; the sizing labelled as power on the recall criterion | the third review on PR #466 | 2026-11-30 |
