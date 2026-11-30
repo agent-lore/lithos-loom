@@ -16,10 +16,12 @@ labels: [lithos-loom, story-develop, review, eval, planning]
 
 # Review miss diagnosis
 
-> **Status (2026-11-25).** Draft for Dave's review, revised once after the
-> review of 2026-11-25 on PR #466 (what the build rule counts, benchmark
+> **Status (2026-11-30).** Draft for Dave's review, revised after two
+> reviews on PR #466: 2026-11-25 (what the build rule counts, benchmark
 > isolation, the noise guardrail, D3's own decision rule, report
-> completeness, and what the baseline may claim). Three stories, none with
+> completeness, and what the baseline may claim) and 2026-11-29 (the unit
+> of diagnosis, the audit's operational scope, sizing D3 for its decision,
+> reading a D2 non-detection, and transcript coverage). Three stories, none with
 > a Lithos task yet: tasks are filed after this document merges, tagged
 > `prd:review-miss-diagnosis`. Nothing here has been built or run. The
 > thresholds marked *proposed* are mine and are listed again under *Open
@@ -180,8 +182,9 @@ With D1:
 
 - Read why a frontier case was missed: `uv run lithos-loom eval review
   --case lens34-truncation --report-dir DIR` prints, beside the catch count,
-  each miss's cause: dismissed and audit-eligible, dismissed and not
-  eligible, no matching dismissal recorded, or unknown.
+  a cause for each expected defect a sample missed: dismissed and
+  audit-eligible, dismissed and not eligible, no matching dismissal
+  recorded, or unknown.
 - Re-derive that split offline from a retained report directory with
   `eval rescore`, at judge cost only.
 - See a reviewer's ruled-out concerns in the `develop review` report and in a
@@ -219,37 +222,53 @@ Not in scope, and not possible after this PRD:
    the candidate defect, the code that rules it out (`path:line`), whether
    the reviewer read that code or assumed it (`basis: read | assumed`), and
    the severity it would have had; and I want `eval review` to ask its judge,
-   for every sample that did not catch the seeded defect, whether a dismissed
-   entry describes it, and to give each such miss a cause, per case and
-   pooled over the frontier, so that the next coverage candidate is chosen
-   on a count.
+   for every expected defect a sample did not catch, whether a dismissed
+   entry describes that defect, and to give each such miss a cause, per case
+   and pooled over the frontier, so that the next coverage candidate is
+   chosen on a count.
+   - **The unit is one uncaught expected defect, not one run.** Nine of the
+     17 frontier cases declare more than one expected defect (eight declare
+     two, `lens26-related-contract` three; 27 in all), and the harness
+     scores a run caught only when every one of them matches. A sample of
+     `lens34-truncation` that reports the false truncation warning and
+     misses the overlap ordering has one miss, the overlap ordering, and a
+     dismissal of the truncation warning in that sample says nothing about
+     it. So each uncaught expected defect is diagnosed on its own: the judge
+     is asked about that defect's mechanism, and the judge-free facts below
+     use that defect's declared file. From here on a *miss* is one uncaught
+     expected defect in one sample. No run-level cause is reported; the
+     harness's run-level catch count is unchanged and printed beside it.
    - **Four causes, and D3's build rule reads only the first.**
      - *dismissed, audit-eligible*: an entry describes the defect, its basis
-       is `assumed`, and its would-be severity is at or above the reviewer's
-       blocking threshold. This is exactly the selection D3 would make, and
-       D1 computes it with the code D3 would use.
+       is `assumed`, its would-be severity is at or above the reviewer's
+       blocking threshold, and it is among the entries D3's cap would take
+       from that reviewer's round (five, highest severity first, ties in the
+       order written). This is exactly the selection D3 would make, and D1
+       computes it with the code D3 would use.
      - *dismissed, not eligible*: an entry describes the defect but is
-       labelled `read`, or sits below the threshold. Reported by reason. A
-       `read` label on the dismissal of a real defect is the evidence that
-       the label cannot be trusted.
+       labelled `read`, sits below the threshold, or falls outside the cap.
+       Reported by reason. A `read` label on the dismissal of a real defect
+       is the evidence that the label cannot be trusted.
      - *no matching dismissal recorded*: the section parsed and the judge
        matched nothing in it. The label says only that. It does not show
        that the reviewer never looked at the defective path.
      - *unknown*: the section was missing or malformed, or the judge call
        failed. Counted and listed, never folded into another cause.
    - **Two facts that need no judge**, recorded beside the cause for every
-     miss. Every case already declares the files its expected finding sits
-     in.
+     miss. Every expected defect already declares the file it sits in.
      - *A finding on the defect's file?* Read from the review report: did
-       any finding of the sample name one of those files. A finding on the
-       right file with the wrong diagnosis is a different miss from no
-       finding there at all. This is derivable from every retained report
-       today with `eval rescore --no-judge`, before anything else in D1 is
-       built.
+       any finding of the sample name that file. A finding on the right file
+       with the wrong diagnosis is a different miss from no finding there at
+       all. This is derivable from every retained report today with `eval
+       rescore --no-judge`, before anything else in D1 is built.
      - *Read beyond the diff?* Read from the reviewer's transcript: did the
-       reviewer open one of those files, not only see its hunks in the
-       diff. Recorded into the report at run time, because eval reports do
-       not retain transcripts.
+       reviewer open that file, not only see its hunks in the diff. Recorded
+       into the report at run time, because eval reports do not retain
+       transcripts.
+
+     Two expected defects in one file, as in `lens34-truncation`, share
+     both facts. For them the facts say where the reviewers looked and not
+     which defect they saw.
 
      CRBugBench's split is the model (*Evidence*). It is what makes *no
      matching dismissal recorded* readable: never opened, opened with no
@@ -264,7 +283,8 @@ Not in scope, and not possible after this PRD:
      change is a lever: the six floor cases must stay `ok` with it on before
      any project enables it.
    - **The reading**, fixed before the run: one arm over the 17 frontier
-     cases at K=5 with the section on. Report the pooled count of misses,
+     cases at K=5 with the section on, which is 135 chances to miss an
+     expected defect. Report the pooled count of misses,
      the count under each cause, the two judge-free facts for each miss, the
      audit-eligible share with its Wilson interval, and the cases the
      eligible misses fall in. Unknowns stay in
@@ -328,7 +348,24 @@ Not in scope, and not possible after this PRD:
        checks each one for a request to a GitHub host, a web fetch, a
        search call or a connector call, drops a PR with any from both arms,
        and the reading states the count. The check is unit-tested against
-       fixture transcripts containing each kind of call.
+       fixture transcripts containing each kind of call, in both engines'
+       transcript formats.
+     - *A usable transcript for every turn (required).* With egress open,
+       the transcript is the only evidence that no fetch happened, so a turn
+       without one is an unchecked turn. A valid verdict does not show the
+       transcript is whole: loom accepts a reviewer's handoff from a turn
+       that then failed (SPEC §5.5, reviewer artifact salvage), and a usage
+       limit can move a reviewer to the other engine part-way through. The
+       adapter keeps each run's agent directories instead of letting the run
+       clean them up, lists every agent turn the run made (each attempt,
+       including failed and salvaged ones and those after an engine switch),
+       and requires for each a transcript that exists, parses in full and
+       belongs to that turn's session. A PR with any gap is excluded from
+       both arms, with the reason. If the run directory does not already
+       name every attempt's session, recording it is part of this story.
+       The coverage check is unit-tested against fixture run directories: a
+       salvaged failed turn, an engine switch, a missing transcript and one
+       cut short.
      - *Why not block egress.* That needs an option to put agent containers
        on a restricted docker network, with an egress proxy behind it, for
        this one benchmark. Loom's reviewers are given a local diff and a
@@ -341,17 +378,20 @@ Not in scope, and not possible after this PRD:
      - *Exercised in the smoke.* Before the 25-PR run, the three-PR smoke
        shows that each snapshot holds no ref beyond the two fetched and no
        commit that is not an ancestor of them, that the reviewers' sessions
-       had no search or connector tool available, and that the transcript
-       check ran over every reviewer session. The full run does not start
-       until all three hold.
+       had no search or connector tool available, and that every agent turn
+       of the smoke has a usable transcript the fetch check ran over. The
+       full run does not start until all three hold. A live smoke cannot
+       force a salvage or an engine switch, so those paths rest on the
+       fixtures above.
    - **Complete paired reports before any score.**
      - The adapter reads the `--json` report, not the exit code. `develop
        review` exits non-zero for a completed review with blocking findings,
        for an incomplete panel and for an intake failure alike; skipping on
        exit code would drop the reviews that caught something.
      - A PR's review is complete when the report's base and head match
-       ReviewBench's manifest and every reviewer in the resolved panel is
-       `LGTM` or `FINDINGS`. `invalid`, `not-run` and `infra_failed` are
+       ReviewBench's manifest, every reviewer in the resolved panel is
+       `LGTM` or `FINDINGS`, and every agent turn has a usable transcript
+       (above). `invalid`, `not-run` and `infra_failed` are
        incomplete. A partial report is never scored: it would charge the
        larger panel for a reviewer that timed out.
      - An incomplete review is re-run whole under a fixed policy
@@ -360,7 +400,7 @@ Not in scope, and not possible after this PRD:
        empty array. ReviewBench drops a PR that has no file instead of
        counting its misses.
      - A PR still incomplete in either arm is excluded from both, as is a
-       PR dropped for a network fetch. The
+       PR dropped for a network fetch or a transcript gap. The
        reading lists each exclusion with its reason and states the paired
        coverage before any score; the judge summary's PR count must equal
        it; every run writes to a fresh directory. *Proposed*: with more
@@ -382,7 +422,7 @@ Not in scope, and not possible after this PRD:
      on loom's own cases is roughly $10–20 per case.
    - **Scoring.** Primary metric: grounded recall over all severities. Both
      arms review the same PRs, so the contrast is the per-PR difference,
-     with an interval from a bootstrap over PRs. Grounded precision leaves
+     with a 90% interval from a bootstrap over PRs. Grounded precision leaves
      out every finding that matches nothing in the golden set, so it cannot
      see a novel false positive; the reading also reports, for each arm,
      augmented precision and the unmatched findings classified false
@@ -397,35 +437,60 @@ Not in scope, and not possible after this PRD:
      bootstrap figure, is about 11 points of recall on 342 findings before
      clustering, and about 4 on the full set. The only outside prior for
      several agents against one is CRBugBench's −3.7 to +6.0 points
-     (*Evidence*). So the expected result on the test set is no detectable
-     difference, and it is read as "any gain is under the stated resolution,
-     at this multiple of the cost per PR", never as "the panel adds
-     nothing". The test-set run still earns its price: it proves the adapter
-     and the leak controls, prices an arm, and gives the per-PR variance
-     that sizes a full-set run. Whether to pay for that run is the decision
-     this reading feeds. None of this is D3's bar; D3 states its own.
+     (*Evidence*). So the expected result on the test set is an interval
+     that includes zero. That is not read as "any gain is under the
+     resolution": the resolution says what the test could have detected and
+     puts no upper bound on the true gain. The reading gives the paired
+     estimate and its interval, and says what the interval rules out, at
+     this multiple of the cost per PR. An interval of −4 to +9 points rules
+     out a gain above 9 points and nothing smaller. It is never read as "the
+     panel adds nothing". A wide interval is pilot evidence: the per-PR
+     variance behind it sizes a full-set run. The test-set run still earns
+     its price: it proves the adapter and the leak controls and prices an
+     arm. Whether to pay for the full-set run is the decision this reading
+     feeds. None of this is D3's bar; D3 states its own.
 
 3. **D3 — Audit the dismissals that rest on unread code.** *Built only if
    D1's reading meets the rule below.* As the operator, I want each
    dismissed entry whose basis is `assumed`, and whose severity would have
    blocked, to be handed to a fresh read-only session with no persona and no
    coder summary, on a different engine from the reviewer where the panel has
-   one, carrying only that entry and one question: quote the code that makes
+   one, carrying that entry, the story's effective acceptance criteria and
+   review scope, and one question: quote the code that makes
    this failure impossible across every caller, or state the path on which it
    happens; with `upheld` requiring the quoted code and `promoted` becoming
    an ordinary finding from an `audit` reviewer under the project's severity
    threshold, so that a defect the panel saw and rationalised away costs one
    short session instead of an escape.
    - One entry per session, capped per reviewer round (default proposed: 5,
-     highest severity first). Sashiko's evidence against a shared verifier is
-     the reason for one-per-session.
+     highest severity first, ties in the order written). Sashiko's evidence
+     against a shared verifier is the reason for one-per-session.
+   - **A promotion is judged in the story's operational model, like any
+     other finding.** The audit prompt carries the two blocks every reviewer
+     prompt carries: the effective acceptance criteria and
+     `develop_review_scope`. The auditor sets the promoted finding's
+     severity under the reviewers' rules and is not bound by the severity
+     the dismissal recorded. So a failure path that needs an actor neither
+     block names is minor at most and does not block, and a real defect
+     that is not this change's to fix is promoted as `out-of-scope` with its
+     reason, as a reviewer would file it. Without the two blocks the auditor
+     can narrow a suspected race to a second invocation by the operator and
+     promote it as blocking with no way to know the project excludes that.
+     This is the class that stalled five runs in 2026-09 at $495 between
+     them (`review_scope.py`). A hermetic test asserts both blocks render in
+     the audit prompt. ReviewBench PRs carry no scope, so its
+     false-promotion count does not test this cap; the first project to
+     turn the audit on is where it is observed.
    - Inside the shared panel-round primitive, so story-develop, `converge`,
      `develop review` and `eval review` all exercise the same code.
    - Per-project switch, default off.
    - **Build rule** (*proposed*, fixed before D1's run): *audit-eligible*
      dismissed misses are at least 15% of pooled frontier misses, in at
-     least 3 samples across at least 2 cases. Sashiko's 16% is the only
-     prior. A matching dismissal the selection would not reach does not
+     least 3 samples across at least 2 cases. A miss is one uncaught
+     expected defect (D1), so two eligible misses in one sample count twice
+     in the share and once towards the three samples. Sashiko's 16% is the
+     only prior. A matching dismissal the selection would not reach,
+     including one beyond the cap, does not
      count: an audit handed none of them recovers nothing. Below the bar the
      candidate is closed with the reading. If the dismissed misses are there
      but labelled `read`, the audit as specified here is not built, and the
@@ -449,7 +514,9 @@ Not in scope, and not possible after this PRD:
 
      The nesting cannot show the `## Dismissed` section's own effect on the
      reviewers (D1's floor check covers regression only), or anything past
-     the first round of a live run.
+     the first round of a live run. The audit's turns come under D2's leak
+     and transcript rules: a PR with an audit turn that fetched, or that has
+     no usable transcript, is excluded.
    - **Minimum worthwhile gain**, fixed before the audited run from measured
      cost and not from D2's resolution. *Proposed*: the audit must buy
      recall at no worse than twice the panel's own price, that is, recovered
@@ -457,13 +524,29 @@ Not in scope, and not possible after this PRD:
      with an audit costing a tenth of a panel round sets the bar at 2.5
      points, about 9 of the 342 findings. For scale, Sashiko's redesign, a
      broader change than this audit, measured 1.4 points on its large suite.
-   - **Power check before paying.** D1 gives the eligible dismissals per
-     review; a three-PR audited smoke gives the audit's cost and a first
-     promotion rate. From those, project the interval on *recovered* over
-     the 25 PRs. If it cannot separate zero from the minimum worthwhile
-     gain, the run is sized from the 219-PR set to the count that can, with
-     that count and its cost stated first, or the candidate is closed as
-     unaffordable to resolve.
+   - **Sized for the decision, before paying.** Separating zero from the
+     minimum worthwhile gain is not enough. Against a 2.5-point bar, an
+     interval of +0.2 to +4.8 excludes zero and still ends *inconclusive*.
+     The run is sized so that both ends of the rule below can be reached.
+     *Proposed*: an 80% chance of *ship* if the true gain is twice the bar,
+     and an 80% chance of *closed* if it is zero. Under a normal
+     approximation both need the projected 90% interval to reach no further
+     than about two-thirds of the bar on each side of the estimate. A true
+     gain between the two references most often ends inconclusive, and
+     Sashiko's 1.4 points against a 2.5-point bar would sit there; resolving
+     that region takes a tighter interval and so more PRs.
+     The projection takes D1's eligible dismissals per review and, from an
+     audited pilot, the audit's cost and the rate of *adjudicated net-new
+     recoveries* per audited dismissal: promotions judged to match a golden
+     true positive that no panel finding matched. A raw promotion rate
+     overstates it, because a promotion can be false, repeat a panel
+     finding, or match nothing in the golden set. The pilot starts as the
+     three-PR smoke and is extended until that rate has an interval narrow
+     enough to project from; the number of audited dismissals behind it is
+     stated with the projection. If the 25 PRs cannot meet the sizing, the
+     run is sized from the 219-PR set to the count that can, with that count
+     and its cost stated first, or the candidate is closed as unaffordable
+     to resolve.
    - **Decision rule** (*proposed*, fixed before the audited run).
      - *Ship*, default-on for a project, only if all hold: the lower bound
        of *recovered* is at or above the minimum worthwhile gain; false
@@ -535,8 +618,8 @@ becomes a candidate with a number behind it. Today it has none.
 | any time | the false-positive count | zero tokens |
 
 Success for the milestone: the frontier table has a cause column; there is
-a ReviewBench reading for two loom panels with a stated resolution,
-coverage and leak count; and D3 is shipped against its rule, closed with the number
+a ReviewBench reading for two loom panels with its paired estimate and
+interval, coverage and leak count; and D3 is shipped against its rule, closed with the number
 that closed it, or recorded as inconclusive with the switch left off.
 
 ## Non-goals
@@ -552,7 +635,9 @@ that closed it, or recorded as inconclusive with the switch left off.
    2 cases); the minimum worthwhile gain (recall at no worse than twice the
    panel's price); the ship bound (the 90% lower bound at or above that
    gain); the noise limit (one false blocking promotion per ten PRs, and
-   fewer false than true).
+   fewer false than true); the sizing references (80% to ship at twice the
+   bar, 80% to close at zero). The last one decides whether a gain of
+   Sashiko's size can be resolved at all, and what that costs.
 2. Should D1's switch be a project-context key like `develop_brief_review`,
    or eval-only until D3 is decided? The section costs every reviewer turn
    some output whether or not anything reads it.
@@ -569,7 +654,8 @@ that closed it, or recorded as inconclusive with the switch left off.
 7. D2 detects network fetches and does not block them. Is that enough for
    a first baseline, with egress blocking added only if the run drops more
    than two PRs for it?
-8. D2's panel contrast is expected to be unreadable on the 25-PR test set.
+8. D2's panel contrast is expected to give an interval that includes zero
+   on the 25-PR test set.
    Run it anyway for the adapter, the price and the variance, as proposed,
    or go straight to a subset of the 219 sized for a 3 to 5 point effect?
 
@@ -583,3 +669,4 @@ that closed it, or recorded as inconclusive with the switch left off.
 | D1's four causes; D2's leak controls, completeness and claim limits; D3's nested A/B and decision rule | the review on PR #466 | 2026-11-25 |
 | D2 detects network fetches instead of blocking egress | Dave, on the cost of a container-network option for one benchmark | 2026-11-25 |
 | D1's two judge-free facts; D2's expected effect against its resolution; CRBugBench considered | Dave's question on the CRBugBench paper (arXiv:2610.13668) | 2026-11-29 |
+| D1's unit of diagnosis and the cap in audit eligibility; D2's transcript coverage and the reading of a non-detection; D3's scope blocks and decision sizing | the second review on PR #466 | 2026-11-29 |
