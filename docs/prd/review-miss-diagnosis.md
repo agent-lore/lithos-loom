@@ -1,13 +1,12 @@
 ---
-title: Lithos Loom — Review miss diagnosis
+title: Lithos Loom — Review miss diagnosis (deferred experiment design)
 milestone: M-RMD
-status: draft
+status: deferred
 references:
   - docs/SPECIFICATION.md §5.5 (story-develop — the reviewer handoff, the `## Criteria` map and the panel round this PRD extends; the contract this document must not contradict) and §4.15–§4.17 (`develop review`, `eval review`, `eval rescore`)
   - docs/adr/0005-review-correctness-eval-harness.md (the seeded-defect harness D1 extends)
   - docs/adr/0006-review-variance-measure-before-reducing.md (measure before buying a mechanism; the minimum-detectable-effect precondition D3 is held to)
-  - docs/adr/0003-code-quality-review-strength.md §11 (calibration against outcome signals; reserved there as a later phase, and D0 is its first cut)
-  - docs/SPECIFICATION.md §2.2 (the shadow auto-merge record and the external-review ingestion D0 reads) and §4.4a (`lithos-loom gates --shadow`, the read side D0 extends)
+  - docs/prd/delivery-confidence.md (the active PRD — its outcome reading D0 supplies the trigger for this design, and its V1 is the evidence on the PR that comes first)
   - docs/prd/review-convergence.md (sibling — its non-goal "raising the panel's catch rate" and its rule that no coverage candidate is dispatched on a hunch; this PRD is the measurement that would justify one)
   - evals/review/README.md (case tiers, the escape-review process, the in-session-control and power rules)
   - Sashiko, https://github.com/sashiko-dev/sashiko — `designs/DESIGN_PARALLEL_POST_VERIFICATION.md`, `docs/benchmarking.md` (read at commit 4058863, v0.9.5)
@@ -16,42 +15,32 @@ references:
 labels: [lithos-loom, story-develop, review, eval, planning]
 ---
 
-# Review miss diagnosis
+# Review miss diagnosis (deferred experiment design)
 
-> **Status (2026-12-01).** Draft for Dave's review. Restructured on
-> 2026-12-01 around the goal Dave set for it, confidence in the code loom
-> delivers: D0, an outcome reading on delivered PRs, is added as the first
-> story, and D2, a ReviewBench baseline as a story of its own, is removed,
-> with its adapter kept as the bench D3 is measured on. Before that the
-> draft was revised after three reviews on PR #466 (2026-11-25, 2026-11-29
-> and 2026-11-30); what each changed is under *Provenance*. Three stories,
-> none with a Lithos task yet: tasks are filed after this document merges,
-> tagged `prd:review-miss-diagnosis`. Nothing here has been built or run.
-> The thresholds marked *proposed* are mine and are listed again under
-> *Open questions*.
+> **Status (2026-12-01).** Deferred. This is an experiment design, not a
+> set of stories to file. The work that serves the goal directly, an
+> outcome reading on delivered PRs and evidence on the PR itself, is in
+> `delivery-confidence.md`. This document keeps the design of three things
+> for when there is a reason to build them: D1, a record of what reviewers
+> ruled out; D3, an audit of that record; and the ReviewBench bench D3 is
+> measured on. D1 is built on the trigger under *Sequencing* and D3 only on
+> D1's reading. The design was revised after three reviews on PR #466
+> (2026-11-25, 2026-11-29 and 2026-11-30) and deferred after a fourth on
+> 2026-12-01; what each changed is under *Provenance*. Nothing here has
+> been built or run. The thresholds marked *proposed* are mine and are
+> listed again under *Open questions*.
 
 ## Summary
 
-The goal is confidence in the code loom delivers. Two gaps stand in the way.
-
-Loom has no number for how often a PR it approved turned out to be wrong.
-For each delivered PR it records the head it would have merged and what the
-operator then did, and `gates --shadow` reports how often the two agree. It
-does not say why they disagreed, whether anyone outside the panel examined
-the PRs where they agreed, or what happened after the merge.
-
-And when the panel misses a defect, loom cannot say why. A reviewer writes
+When the panel misses a defect, loom cannot say why. A reviewer writes
 findings or `LGTM`; whatever it looked at and decided was fine leaves no
 trace. So a miss where the reviewer never looked at the defective path and a
 miss where it looked, suspected the defect and argued itself out of it are the
 same row in the eval table, and they call for opposite remedies: the first is
 coverage, the second is verification.
 
-This PRD buys two readings and holds one mechanism behind them:
+This document designs one instrument and one mechanism behind it:
 
-- **D0** reports, from records loom already keeps and at no token cost, how
-  often loom's approval of a delivered PR held, and gives each PR where it
-  did not a classified reason.
 - **D1** makes the reviewer write down what it ruled out, and makes
   `eval review` give each miss a cause: a recorded dismissal the audit could
   reach, a recorded dismissal it could not, no matching dismissal, or
@@ -62,44 +51,16 @@ This PRD buys two readings and holds one mechanism behind them:
   bench, an adapter for the external benchmark ReviewBench, and it ships
   only against a decision rule of its own, fixed before its run.
 
+Why it is deferred: the outside priors put the audit's gain at one to three
+points of recall, and most of this document is the apparatus for measuring a
+gain that small. Evidence from running the code and a count of what actually
+escaped come first (`delivery-confidence.md`). This design comes back when
+that count shows defects a different review would have prevented.
+
 It is not a proposal to adopt another review tool, and it does not claim the
 panel's catch rate will rise. ADR 0006's stance holds: measure first.
 
 ## Evidence
-
-### Loom's own outcomes (read 2026-12-01)
-
-`lithos-loom gates --shadow --since 2026-10-03` covers the PRs delivered
-since approval came to mean that the story's criteria are met (R5):
-
-| | PRs |
-|---|---|
-| Delivered | 34 (31 lithos-lens, 3 lithos-loom) |
-| Measured: resolved, with an approval record | 28 |
-| Agree: merged at the head loom would have merged | 16 (57%, 95% interval 39%–73%) |
-| Disagree: merged after a further push | 4 (one with a human push) |
-| Disagree: merged although loom never reached would-merge | 8 |
-| Unmeasured: no approval record | 6 |
-
-This is the rate at which loom's merge judgement agrees with the operator's.
-It is not yet a confidence number:
-
-- **It does not say why.** In each of the four merged after a push, an
-  outside review was open against the head loom would have merged. Whether
-  the push fixed a defect or answered a preference is not recorded. Nor is
-  the reason loom never reached would-merge on the other eight.
-- **It does not say who looked.** An outside review invalidated 7 of the 20
-  heads loom would have merged. For the other 13 the record does not show
-  whether anyone examined them. ADR 0003 §11 calls "merged as-is" a weak
-  signal for this reason: the human may have missed it.
-- **It stops at the merge.** Reverts, red CI on the base branch and
-  follow-up fixes are in ADR 0003 §11's basket of outcome signals, and the
-  spec records that roll-up as a later phase.
-- **28 PRs give an interval of about 17 points either side.**
-
-The escape-review process (`evals/review/README.md`) does classify a
-validated outside finding on a merged PR, by hand, into four buckets. Its
-log holds two entries.
 
 ### Sashiko: a measured miss class loom cannot currently see
 
@@ -215,29 +176,15 @@ of its results bear on this PRD:
 
 ## Problem statement
 
-1. Loom has **no number for how often a delivered PR was wrong**. The
-   agreement rate it has does not say why loom and the operator disagreed,
-   who examined the PRs where they agreed, or what happened after the merge.
-2. A miss has **no recorded cause**, so every coverage candidate is argued
+1. A miss has **no recorded cause**, so every coverage candidate is argued
    from anecdote.
-3. A reviewer's **dismissal is never checked**. A finding at least meets the
+2. A reviewer's **dismissal is never checked**. A finding at least meets the
    coder, who may dispute it; a dismissal meets nobody.
-4. The eval harness has **no power for small effects**, so a mechanism the
+3. The eval harness has **no power for small effects**, so a mechanism the
    size of D3 cannot be judged on it, and the external benchmark that has
    the power is not wired up.
 
-## What you can and cannot do when this lands
-
-With D0:
-
-- Read how loom's delivered PRs fared: `uv run lithos-loom gates --outcomes
-  --since 2026-10-03` (flag name proposed) prints one row per delivered PR
-  (examined or not, held to the merge or not, anything after the merge),
-  the classified reason for each PR that did not hold, and rates per
-  project with their intervals.
-- See which PRs and follow-up fixes still wait for a classification.
-- Record a classification by adding a row to a checked-in ledger (file name
-  proposed).
+## What you could and could not do if this were built
 
 With D1:
 
@@ -250,6 +197,7 @@ With D1:
   `eval rescore`, at judge cost only.
 - See a reviewer's ruled-out concerns in the `develop review` report and in a
   run's review handoff.
+- Check a real escape against the dismissals its run recorded.
 
 With D3, only if built:
 
@@ -260,13 +208,10 @@ With D3, only if built:
   `evals/reviewbench/run --set test --out RUN_DIR` (script name proposed),
   then score the result with ReviewBench's own judge.
 
-Not in scope, and not possible after this PRD:
+Not in scope:
 
-- An automatic verdict on whether a push or a later fix was a defect. D0's
-  classification is by hand.
-- A gate check that a change's new tests fail without the change. It is
-  evidence from running the code, which no reviewer adds, and it is a
-  candidate for its own PRD.
+- Evidence that a change's tests detect its defect, and the outcome reading
+  on delivered PRs. Both are in `delivery-confidence.md`.
 - Auditing *findings* before they cost a coder round (see *Measurement
   alongside*).
 - A standing ReviewBench baseline for loom's review, a comparison of panels
@@ -277,87 +222,7 @@ Not in scope, and not possible after this PRD:
 
 ## Stories
 
-1. **D0 — An outcome reading on delivered PRs.** As the operator, I want a
-   report over every PR loom has delivered that says, for each, whether
-   anyone outside the panel examined it, whether loom's approval held up to
-   the merge and after it, and what kind of problem it was when the approval
-   did not hold, with rates per project, so that confidence in delivered
-   code is a number read from loom's own PRs and I can see which kinds of PR
-   still need my own review.
-   - **Zero tokens, from records loom already keeps.** The shadow auto-merge
-     record on each `pr` gate (the first head loom would have merged, the
-     pushes after it by pusher, the outcome); the `[ExternalReview]`
-     findings on the story; the per-run review metadata (profile, panel,
-     findings by severity, rounds, cost); and the PR and its base branch on
-     GitHub. `gates --shadow` already rolls the first of these into an
-     agreement rate. ADR 0003 §11 named the outcome signals and left their
-     roll-up as a later phase; this story is its first cut.
-   - **Three questions per delivered PR.**
-     - *Was it examined?* Did anyone outside the panel review it: a review,
-       an inline comment or a conversation comment that loom did not write.
-       Read from the `[ExternalReview]` findings and, because a bare
-       approval posts no finding, from the PR itself. A PR nobody examined
-       is reported as *unexamined* and is never counted as held.
-     - *Did the approval hold to the merge?* The shadow record's outcome:
-       merged at the approved head, merged after further pushes, merged
-       although loom never reached would-merge, or closed.
-     - *Did it hold after the merge?* Within a window (*proposed*: 30 days):
-       a revert of the merge, red CI on the base branch at the merge commit,
-       and *candidate* follow-up fixes, which are later commits on the base
-       branch that change lines the PR added and are typed `fix`.
-       Candidates are listed for classification and count for nothing until
-       classified.
-   - **Every PR that did not hold gets a reason, by hand.** The
-     escape-review process already sorts a validated outside finding into
-     four buckets: an escape the panel could have caught, an escape that
-     needs knowledge the sandbox lacks, a valid finding out of scope for the
-     diff, and an invalid claim. D0 uses the same buckets for outside
-     findings and for confirmed follow-up fixes, and adds two for what the
-     buckets do not cover (*proposed*): *preference*, where the operator
-     wanted it done differently and there was no defect, and *process*,
-     where loom never reached would-merge for a reason that is not about the
-     code. Classifications are rows in a checked-in ledger (*proposed*:
-     `evals/review/outcomes.toml`), one per item, with the PR, the finding
-     or commit, the bucket and a line of reason. The report joins the ledger
-     to the records and prints what is still unclassified. An escape the
-     panel could have caught still mints an eval case under the existing
-     rules.
-   - **The numbers**, per project and overall, each with its count and 95%
-     Wilson interval:
-     - *examined share*: delivered PRs that got an outside look. A PR with
-       a confirmed follow-up fix counts as examined.
-     - *escape rate*: of the examined PRs, those with at least one escape
-       (either escape bucket), split by whether it was found before or
-       after the merge. Its complement is the share of examined PRs whose
-       approval held.
-     - the shadow agreement rate, unchanged, beside them.
-
-     Out-of-scope findings, invalid claims, preference and process are
-     reported and do not count as escapes.
-   - **Which PRs needed outside help.** The same rows broken down by review
-     profile, panel, rounds and diff size, from the run metadata. At these
-     counts it is a table to read and not a test. It is the first evidence
-     for where the operator's own review is best spent.
-   - **What it cannot do.** It is bounded by how hard anyone looked: an
-     escape nobody found is not in it. Tying a later fix to an earlier PR is
-     a hand judgement. And about 30 PRs give an interval of 17 points either
-     side, so the reading is a level and a trend. It cannot judge a
-     mechanism worth two or three points; D3 keeps its own rule for that.
-   - **First reading** over the gates delivered since 2026-10-03 (34 on
-     2026-12-01, *Evidence*), then repeated on a fixed cadence (*proposed*:
-     monthly) so the trend is read on one definition. Gates with no
-     approval record stay unmeasured.
-   - A read-only flag beside `gates --shadow` (*proposed*: `gates
-     --outcomes`), sharing its row collection and its `--since` and
-     `--project`. Paired updates: SPEC §4.4a, the escape-review section of
-     `evals/review/README.md`, and a note under ADR 0003 §11.
-   - **With D1 on for a project**, each escape the panel could have caught
-     is also checked against the dismissals its run recorded: did a reviewer
-     consider this defect and rule it out. That is D1's cause read on a real
-     escape instead of a seeded one. It needs the dismissals to outlast the
-     run directory, which is cleaned up on success (*Open questions*).
-
-2. **D1 — Reviewers record what they ruled out, and a miss gets a cause.**
+1. **D1 — Reviewers record what they ruled out, and a miss gets a cause.**
    As the operator, I want every reviewer handoff to carry a `## Dismissed`
    section listing each concern the reviewer considered and rejected, with
    the candidate defect, the code that rules it out (`path:line`), whether
@@ -367,6 +232,13 @@ Not in scope, and not possible after this PRD:
    entry describes that defect, and to give each such miss a cause, per case
    and pooled over the frontier, so that the next coverage candidate is
    chosen on a count.
+   - **Built on a trigger from real escapes.** The outcome reading in
+     `delivery-confidence.md` records, for each confirmed defect in a
+     delivered PR, what would have prevented it. D1 is built when that
+     record holds enough defects that a different review would have
+     prevented (*Sequencing*). The trigger is keyed on that column and not
+     on observed dismissals, because until D1 exists nothing records a
+     dismissal to observe.
    - **The unit is one uncaught expected defect, not one run.** Nine of the
      17 frontier cases declare two expected defects and the other eight
      declare one (26 in all), and the harness
@@ -420,6 +292,14 @@ Not in scope, and not possible after this PRD:
    - The section reaches the structured review report, the `develop review`
      markdown, and the retained eval reports, so `eval rescore` can derive
      the split without re-running agents.
+   - **Kept by head SHA for a delivered PR.** A run directory is cleaned up
+     on success, so the review report for the approved head is kept in a
+     durable place keyed by that head (*proposed*; where is an open
+     question). A real escape can then be checked against the dismissals
+     its run recorded, which is D1's cause read on a real defect instead
+     of a seeded one. The dismissals do not go in the PR body. The body
+     is for verified behaviour and unresolved gaps
+     (`delivery-confidence.md`, V1).
    - Behind a switch that defaults off outside the eval, because a prompt
      change is a lever: the six floor cases must stay `ok` with it on before
      any project enables it.
@@ -439,7 +319,7 @@ Not in scope, and not possible after this PRD:
      §5.5, `docs/cli/review.md`, `evals/review/README.md`, and
      `docs/result-schema.json` only if the section reaches `result.json`.
 
-3. **D3 — Audit the dismissals that rest on unread code.** *Built only if
+2. **D3 — Audit the dismissals that rest on unread code.** *Built only if
    D1's reading meets the rule below.* As the operator, I want each
    dismissed entry whose basis is `assumed`, and whose severity would have
    blocked, to be handed to a fresh read-only session with no persona and no
@@ -640,8 +520,8 @@ Not in scope, and not possible after this PRD:
      The nesting cannot show the `## Dismissed` section's own effect on the
      reviewers (D1's floor check covers regression only), or anything past
      the first round of a live run. The audit's turns come under the bench's
-     leak and transcript rules: a PR with an audit turn that fetched, or that has
-     no usable transcript, is excluded.
+     leak and transcript rules: a PR with an audit turn that fetched, or that
+     has no usable transcript, is excluded.
    - **Minimum worthwhile gain**, fixed before the audited run from measured
      cost. *Proposed*: the audit must buy
      recall at no worse than twice the panel's own price, that is, recovered
@@ -745,25 +625,29 @@ becomes a candidate with a number behind it. Today it has none.
 4. **No default changes on this PRD's authority.** D1's section and D3's
    audit are switches that default off; turning either on for a project is a
    decision taken on the readings.
-5. **The outcome reading is the number this milestone answers to.** D0's
-   escape rate on delivered PRs is the measure of the goal. D1 and D3 are
-   means to it and are judged on their own instruments, because the
-   outcome reading cannot resolve a change of a few points.
+5. **This design is deferred behind evidence on the PR and an outcome
+   reading** (`delivery-confidence.md`). D1 is built on the trigger under
+   *Sequencing*, and D3 and its bench only on D1's reading. Until then
+   nothing here is filed as a task.
 
 ## Sequencing
 
 | Order | Story | Why here |
 |---|---|---|
-| 1 | D0 | zero tokens, and it is the number the milestone answers to |
-| 2 | D1 | the cheapest paid reading, and D3's build rule needs it; independent of D0 |
-| 3 | D3 | only on D1's reading; its bench is built first and the audit is measured on it |
+| on the trigger | D1 | the cheapest paid reading, and D3's build rule needs it |
+| on D1's reading | D3 | its bench is built first and the audit is measured on it |
 | any time | the false-positive count | zero tokens |
 
-Success for the milestone: there is an outcome reading over loom's delivered
-PRs with every PR that did not hold classified; the frontier table has a
-cause column; and D3 is closed on D1's reading with the number that closed
-it, or built and then shipped against its rule, closed, or recorded as
-inconclusive with the switch left off.
+**The trigger** (*proposed*): the outcome ledger in `delivery-confidence.md`
+holds at least three confirmed defects, on at least two delivered PRs, whose
+recorded prevention is *a different review*. Below that, the misses that
+reach production are not the kind this design addresses, and it stays
+deferred.
+
+If the trigger is met, the outcome is: the frontier table has a cause
+column; and D3 is closed on D1's reading with the number that closed it, or
+built and then shipped against its rule, closed, or recorded as inconclusive
+with the switch left off.
 
 ## Non-goals
 
@@ -774,38 +658,33 @@ inconclusive with the switch left off.
 
 ## Open questions
 
-1. Are these the right bars? The build rule (15% audit-eligible, 3 samples,
-   2 cases); the minimum worthwhile gain (recall at no worse than twice the
-   panel's price); the ship bound (the 90% lower bound at or above that
-   gain); the noise limit (one false blocking promotion per ten PRs, and
-   fewer false than true); the sizing references (80% power on the recall
-   criterion at twice the bar and at zero). The last one decides whether a
-   gain of Sashiko's size can be resolved at all, and what that costs.
-2. D0's definitions: a 30-day window after the merge; the two added buckets,
-   preference and process; a checked-in ledger for classifications, or
-   metadata on the gate; a monthly cadence.
-3. D0 counts a PR as examined on any outside review activity. Is that
-   enough, or should it need a review of the head that was merged?
-4. Should a run's dismissed concerns go in the delivered PR's body? That
-   would put them in front of the operator on every PR and make them outlast
-   the run directory, which D0's check on real escapes needs. It adds
-   length to every PR body.
-5. Should D1's switch be a project-context key like `develop_brief_review`,
+1. Are these the right bars? The trigger (three confirmed defects on two
+   PRs that a different review would have prevented); the build rule (15%
+   audit-eligible, 3 samples, 2 cases); the minimum worthwhile gain (recall
+   at no worse than twice the panel's price); the ship bound (the 90% lower
+   bound at or above that gain); the noise limit (one false blocking
+   promotion per ten PRs, and fewer false than true); the sizing references
+   (80% power on the recall criterion at twice the bar and at zero). The
+   last one decides whether a gain of Sashiko's size can be resolved at
+   all, and what that costs.
+2. Should D1's switch be a project-context key like `develop_brief_review`,
    or eval-only until D3 is decided? The section costs every reviewer turn
    some output whether or not anything reads it.
-6. Should an out-of-model promotion never block, as proposed, or behave as
+3. Where is a delivered PR's review report kept by head SHA: on the `pr`
+   gate, as a finding on the story, or in a directory the daemon retains?
+4. Should an out-of-model promotion never block, as proposed, or behave as
    it would from the source reviewer, where at a `minor` threshold it
    blocks and leaves through the coder's `needs-decision` route?
-7. The bench: a loom finding can name several files, and ReviewBench matches
+5. The bench: a loom finding can name several files, and ReviewBench matches
    within a file. One entry per file named, or one for the first? The
    proposal is one per file, with the choice recorded in the reading.
-8. The bench: which judge key and model. The judge calls a provider API
+6. The bench: which judge key and model. The judge calls a provider API
    directly, so it is metered spend and not a CLI subscription.
-9. The bench's completeness policy: two retries per PR, and a repeat
+7. The bench's completeness policy: two retries per PR, and a repeat
    instead of a reading past two exclusions in 25.
-10. The bench detects network fetches and does not block them. Is that
-    enough, with egress blocking added only if a run drops more than two
-    PRs for it?
+8. The bench detects network fetches and does not block them. Is that
+   enough, with egress blocking added only if a run drops more than two
+   PRs for it?
 
 ## Provenance
 
@@ -820,3 +699,4 @@ inconclusive with the switch left off.
 | D1's unit of diagnosis and the cap in audit eligibility; D2's transcript coverage and the reading of a non-detection; D3's scope blocks and decision sizing | the second review on PR #466 | 2026-11-29 |
 | D3's blocking rule for promotions; the frontier count corrected to 26; the sizing labelled as power on the recall criterion | the third review on PR #466 | 2026-11-30 |
 | D0; D2 removed and its adapter moved under D3; the panel comparison dropped | Dave's goal for this work: confidence in the code loom generates | 2026-12-01 |
+| Deferred as an experiment design; D0 moved to `delivery-confidence.md`; D1 keyed on a trigger from real escapes and its report kept by head SHA | the review of 2026-12-01 on PR #466, and Dave's decision to defer D3 and the ReviewBench adapter | 2026-12-01 |
