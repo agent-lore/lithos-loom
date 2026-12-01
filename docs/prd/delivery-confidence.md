@@ -18,7 +18,9 @@ labels: [lithos-loom, story-develop, review, verification, planning]
 > **Status (2026-12-01).** Draft for Dave's review. Split out of
 > `review-miss-diagnosis.md` on PR #466 after the review of 2026-12-01,
 > which asked for evidence on the PR in front of the operator ahead of any
-> change to the review panel. Two stories, none with a Lithos task yet:
+> change to the review panel, and revised after a second review the same
+> day on what V1's report may claim. Two stories, none with a Lithos task
+> yet:
 > tasks are filed after this document merges, tagged
 > `prd:delivery-confidence`. Nothing here has been built. The one reading in
 > it, under *Evidence*, was taken from records loom already keeps. The
@@ -198,9 +200,14 @@ Not in scope, and not possible after this PRD:
      comments and look like any other.
    - **A defect is recorded with when it was found.**
      - *caught before the merge*: found by someone outside the panel after
-       loom approved. The entry also says whether loom had already reached
-       would-merge, because under auto-merge that defect would have
-       shipped.
+       loom approved. The entry records the revision the finding was raised
+       against and the revision loom approved.
+     - *near miss*: a defect caught before the merge that loom would have
+       shipped under auto-merge. It is counted only when the defect is
+       confirmed present on the head loom would have merged. If loom would
+       have merged head A and a later push B introduced the defect, the
+       timing alone does not make it a near miss at A. Where that cannot be
+       settled the entry says *uncertain*, and it is shown and not counted.
      - *shipped*: found after the merge. The signals are a revert of the
        merge, red CI on the base branch at the merge commit, and candidate
        follow-up fixes, which are later commits on the base branch that
@@ -229,7 +236,8 @@ Not in scope, and not possible after this PRD:
      Wilson interval:
      - the share of merged PRs reviewed at the merged head, and the share
        unexamined;
-     - the rate of PRs with a defect caught before the merge;
+     - the rate of PRs with a defect caught before the merge, and of
+       those the near misses, with the uncertain ones beside them;
      - the rate of PRs with a shipped defect, over merged PRs whose window
        has closed, with the count still in window beside it;
      - confirmed defects by prevention;
@@ -260,53 +268,104 @@ Not in scope, and not possible after this PRD:
    re-deriving what was tested.
    - **Built on the criteria map.** The `test:` a passing review names for
      a criterion is today a claim (*Evidence*). V1 runs it.
-   - **The proof for a bug fix.** In a throwaway tree at the approved head,
-     loom puts the production files the change touched back to their base
-     versions, keeps the tests the change added or edited, and runs the
-     named test. Then it runs the same test on the approved head. No agent
-     is involved and no tokens are spent. Each criterion gets one result:
-     - *verified*: the test fails without the fix and passes with it.
-     - *not detecting*: the test passes without the fix. It does not test
-       the change.
-     - *inconclusive*: the test could not be run without the fix (it did
-       not start, or timed out), or the criterion names no test.
+   - **The proof for a bug fix is two runs of one test.** The named test,
+     with the same test files and setup in both, is run on the candidate
+     and on the revision that had the defect. No agent is involved and no
+     tokens are spent.
+     - *The green run* is on the candidate: the approved head, or the merge
+       result when the merge gate runs it.
+     - *The red run* is on the *defective revision*: that revision's
+       production code, with the candidate's tests and test setup laid over
+       it.
+   - **The defective revision is pinned, not assumed to be the branch
+     base.** It is the revision that actually showed the defect.
+     - For a story that fixes a bug already on the base branch, it is the
+       branch base.
+     - For a fix to an outside finding on an open PR, it is the head the
+       finding was raised against. At the branch base the feature does not
+       exist, so a test of it fails there for that reason alone, whether or
+       not it would have caught the defect. Loom's own review fixtures hold
+       this history: `289-symlink-artifacts` is a feature as first pushed,
+       with its defect, and the same feature repaired on the same branch
+       base.
+     - Where the revision cannot be pinned, or the candidate's tests cannot
+       be laid over it, the result is *inconclusive*.
+   - **The red run has to reproduce the defect the criterion names.** A
+     criterion that is to be verified records the *symptom*: the assertion
+     or error the test shows on the defective revision (*proposed*: a
+     `symptom:` field on the criteria-map entry, written by the coder, who
+     is already asked to run the test red then green). The red run counts
+     only if the named test runs and fails with that symptom. A failure for
+     any other reason is *inconclusive*, and so is a criterion with no
+     symptom recorded. The report prints the observed failure beside the
+     recorded one.
+   - **Results.** Each run is recorded as passed, failed on an assertion,
+     errored before the test ran, or timed out, so the report says which
+     side had a problem. Each criterion then gets one result:
+     - *failing on the candidate*: the green run did not pass. This is
+       decided first, whatever the red run did, and it leads the report.
+     - *verified*: the green run passed, and the red run failed with the
+       recorded symptom.
+     - *not detecting*: the green run passed and the red run passed too.
+       The test does not test the change. A test that passes on the
+       defective revision and fails on the candidate is *failing on the
+       candidate*, never this.
+     - *inconclusive*: the green run passed and the red run could not make
+       the comparison, for one of the reasons above, or because it errored
+       before the test ran, timed out, or the criterion names no test.
      - *owed*: the criterion says `none: <why>` because the behaviour needs
        a live service or a human judgement. The entry records the specific
        check still owed.
-   - **A failure has to be a real one.** Without the fix the test must run
-     and fail on its assertions. A test that cannot be collected or
-     imported without the fix is *inconclusive*, not *verified*. Telling
-     the two apart depends on the test runner, and so does telling test
-     files from production files. V1 does it for Python and `pytest` first.
-     For any other ecosystem the result is *inconclusive*, never a guess.
+   - **Python first.** Telling a failed assertion from a test that could
+     not be collected or imported depends on the test runner, and so does
+     telling test files from production files. V1 does both for Python and
+     `pytest` first. For any other ecosystem the result is *inconclusive*,
+     never a guess.
    - **Which stories, in the pilot.** Bug fixes in one project (*proposed*:
      lithos-lens, which has 31 of the 34 deliveries), chosen by a per-task
      key the operator sets (*proposed*: `develop_verify_behaviour`). The
      fixes loom makes for validated outside findings are bug fixes by
-     construction and are in the pilot as well (*proposed*). Choosing
-     stories automatically is decided on the pilot's reading.
+     construction and are in the pilot as well (*proposed*); their
+     defective revision is the head the finding was raised against.
+     Choosing stories automatically is decided on the pilot's reading.
    - **Beside the approval.** The delivered PR's body gets a section
      (*proposed*: `## Verified behaviour`) that leads with anything
-     unverified and then lists, per criterion, the behaviour, the test, the
-     result, the head and base it was run against, and where the output is.
-     *Not detecting*, *inconclusive* and *owed* are all shown as
-     **unverified**, each with its reason.
-   - **Evidence follows the revision.** A result is recorded against the
-     head it was collected on. After any later push it is shown as stale
-     for the new head until it is run again. The merge gate already runs
-     the project's checks on the merge of the head and the current base at
-     no token cost, and it re-runs the proof there (*proposed*), so the
-     evidence the operator reads is for the actual merge candidate.
+     a test *failing on the candidate*, then anything unverified, and then
+     lists, per criterion, the behaviour, the test, the result, the status
+     of each run, the recorded and observed symptom, the defective revision,
+     the head and base it was run against, and where the output is. *Not
+     detecting*, *inconclusive* and *owed* are all shown as **unverified**,
+     each with its reason.
+   - **Evidence follows the head and the base.** A result is recorded
+     against the pair of head and base it was collected on, the same pair
+     the merge gate keys its re-runs on. When either moves, the result is
+     shown as stale until it is run again. A base that advances with no
+     push to the PR can change behaviour, so it makes the evidence stale
+     too. The merge gate already runs the project's checks on the merge of
+     the head and the current base at no token cost, and it re-runs the
+     proof there (*proposed*), so the evidence the operator reads is for
+     the actual merge candidate. Without that re-run the evidence simply
+     stays stale after a move.
    - **It reports and decides nothing, in the pilot.** A *not detecting*
      result does not block, raise a finding or start a coder round. Whether
      it should is decided on the reading below.
    - **The workflow is verified on known pairs first.** The eval harness's
      cases carry a defective head and a known-good head on the same base.
      Where a known-good head brings the fix's tests, those tests must come
-     out *verified* against the defective code, and a planted test that
-     asserts nothing must come out *not detecting*. The classification is
-     unit-tested hermetically. The real path runs on the host in the
-     sandbox image, like `make gate-exec`, and is not part of `make check`.
+     out *verified* against the defective code. The fixtures also cover
+     each way the report could claim too much:
+     - a planted test that asserts nothing comes out *not detecting*;
+     - a test whose red run fails on an assertion for an unrelated reason
+       comes out *inconclusive*;
+     - a repaired feature whose red run is taken at the branch base,
+       where the feature is absent, does not come out *verified*;
+     - a test that passes on the defective revision and fails on the
+       candidate comes out *failing on the candidate*;
+     - a base that moves with no push makes the recorded evidence stale.
+
+     The classification is unit-tested hermetically. The real path runs on
+     the host in the sandbox image, like `make gate-exec`, and is not part
+     of `make check`.
    - **The pilot reading** (*proposed*: the next ten piloted PRs). For each
      PR: the result per criterion; whether the evidence caught anything,
      meaning a test that did not detect its defect or a criterion nothing
@@ -314,7 +373,8 @@ Not in scope, and not possible after this PRD:
      operator in D0's ledger; and the wall time it added. The decision to
      make it a required check, and for which stories, is taken on that
      reading.
-   - Paired updates: SPEC §5.5 and §4.15b, `docs/cli/merge-gate.md` if the
+   - Paired updates: SPEC §5.5 and §4.15b, `prompts/FORMAT.md` and the
+     coder and reviewer prompts for the symptom, `docs/cli/merge-gate.md` if the
      merge gate runs it, `examples/lithos-loom.toml` and
      `tests/test_config.py` for the key, and `docs/result-schema.json` only
      if the results reach `result.json`. A change to the gate's own modules
@@ -378,9 +438,9 @@ PR, and each confirmed escape has a recorded prevention.
    the operator corrects it.
 3. How a story enters V1's pilot: a per-task key the operator sets, as
    proposed, or a label carried from the GitHub issue.
-4. Should the merge gate re-run the proof, as proposed, or should evidence
-   simply go stale when the base moves? Re-running costs a test run per
-   base move and keeps the evidence on the merge candidate.
+4. Should the merge gate re-run the proof, as proposed? Either way the
+   evidence goes stale when the head or the base moves. Re-running costs a
+   test run per move and keeps the evidence on the merge candidate.
 5. What would make V1 a required check after the pilot? No rule is proposed
    here. Candidates for one: it flagged at least one test that did not
    detect its defect, it changed a merge decision, and it added little
@@ -388,6 +448,9 @@ PR, and each confirmed escape has a recorded prevention.
 6. When a result is *not detecting*, should the coder be told in the same
    run? That is the cheapest moment to fix the test, and it is a change to
    the loop that the pilot deliberately leaves out.
+7. Who records a criterion's symptom? The proposal is the coder, in the
+   criteria map. For a fix to an outside finding it could be taken from the
+   finding, which would make it independent of the coder.
 
 ## Provenance
 
@@ -396,3 +459,4 @@ PR, and each confirmed escape has a recorded prevention.
 | D0 | Dave's goal for this work, confidence in the code loom generates; first written as a story in `review-miss-diagnosis.md` | 2026-12-01 |
 | D0's revision-tied review states, defect timing, stated window and prevention column | the review of 2026-12-01 on PR #466 | 2026-12-01 |
 | V1, V2 in outline, and the split into two documents | the review of 2026-12-01 on PR #466, narrowed with Dave to the bug-fix proof first | 2026-12-01 |
+| V1's pinned defective revision, recorded symptom, candidate-failure result and freshness on head and base; D0's near miss tied to the would-merge head | the second review of 2026-12-01 on PR #466 | 2026-12-01 |
