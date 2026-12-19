@@ -10,6 +10,7 @@ references:
   - docs/prd/review-miss-diagnosis.md (deferred experiment design — the dismissal record D1, its audit D3 and the ReviewBench bench; built only on a trigger this PRD's D0 supplies)
   - evals/review/README.md (the escape-review process and its four buckets, which D0 reuses)
   - CRBugBench — Yang et al., "(When) Should a Software Factory be Lights-off? Benchmarking Code Review Agents on Bug Detection", arXiv:2610.13668v1 (read 2026-11-29)
+  - Shirey, Fitch et al., "Designing Better Loops: How to Build Reliable Guardrails for Multi-Agent Coding", Google Cloud Blog, 2026-12-12, https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding (the post read 2026-12-19; its linked technical report not read)
 labels: [lithos-loom, story-develop, review, verification, planning]
 ---
 
@@ -26,6 +27,11 @@ labels: [lithos-loom, story-develop, review, verification, planning]
 > it, under *Evidence*, was taken from records loom already keeps. The
 > thresholds marked *proposed* are mine and are listed again under *Open
 > questions*.
+>
+> **Added 2026-12-19**, after reading Google Cloud's guardrail study
+> (*Evidence*): one column in D0's ledger, whether a confirmed defect had
+> been flagged, and a second candidate in V2's outline, mutation of the
+> lines a change adds. No story is added and nothing in V1 changes.
 
 ## Summary
 
@@ -123,6 +129,37 @@ with one human-verified bug each. Two of its results bear on this PRD:
 
 Evidence from running the code is a different kind of evidence from another
 reader, and loom produces little of it beyond a green suite.
+
+### Google Cloud's guardrail study: a green suite and a fixed list both mislead
+
+"Designing Better Loops" (Shirey, Fitch et al., Google Cloud Blog, December
+2026) reports on more than 1,300 graded runs of coding agents. I read the
+post and not its linked technical report. Three of its results bear on this
+PRD:
+
+- **A passing suite the agent wrote says little.** In its first trial, 27
+  of the 37 runs that passed the agent's own tests failed an answer key the
+  agent had not seen. About 86% of 170 graded runs had a surviving mutant,
+  a small deliberate edit to the code that no test noticed.
+- **A check in the loop repaired what a prompt did not.** Agents told to
+  double-check claimed 304 corner cases and tested 37. Feeding surviving
+  mutants back to the agent as a repair list, for at most two cycles, cut
+  the gaps on held-out mutants by 14%. The authors say that figure is not
+  yet replicated across their benchmark.
+- **Fixing what was flagged left the rest worse.** An enforced design check
+  got all 149 flagged requirements repaired, and the requirements it had
+  not flagged then failed more often than in runs with no check at all
+  (6.8% against 5.1%).
+
+The first two are the case for V1 from someone else's runs. The third is
+about loom's own loop: the brief review at dispatch and the panel both hand
+the coder a list to fix, and nothing loom records says where its escaped
+defects sit relative to that list.
+
+The limits are the authors' own. The coding runs were on self-contained
+Python repositories, and their keyless judges, which are what a review
+panel is, caught about 5% of bugs with half their findings false alarms.
+That last number is from their setup and is not a reading of loom's panel.
 
 ## Problem statement
 
@@ -232,6 +269,23 @@ Not in scope, and not possible after this PRD:
      the next investment. *A better executable check* is the case for V1
      and V2, *a clearer criterion* for the brief review at dispatch, and *a
      different review* is the trigger for `review-miss-diagnosis.md`.
+   - **Each confirmed defect records whether it had been flagged.** One
+     of:
+     - *flagged at the brief*: a brief-review addendum on the story named
+       the behaviour the defect is in.
+     - *flagged in review*: a panel finding in the run named it, whatever
+       status the finding ended with.
+     - *unflagged*: neither did.
+
+     The entry is made by hand, from the addenda in the PR body and the
+     run's findings. Where both apply, both are recorded. Beside it the
+     ledger records, for every PR, whether the run had an addendum or a
+     blocking finding at all, so the unflagged defects can be read against
+     the runs that had a list to fix and the runs that had none. This is
+     the reading the Google Cloud result asks for (*Evidence*). It shows
+     where defects sit. It cannot show that the list caused them: loom has
+     no arm without review, and the PRs delivered before the brief review
+     was switched on differ from the later ones in more than that.
    - **The numbers**, per project and overall, each with its count and 95%
      Wilson interval:
      - the share of merged PRs reviewed at the merged head, and the share
@@ -241,6 +295,8 @@ Not in scope, and not possible after this PRD:
      - the rate of PRs with a shipped defect, over merged PRs whose window
        has closed, with the count still in window beside it;
      - confirmed defects by prevention;
+     - confirmed defects by whether they had been flagged, split by
+       whether the run had a list to fix;
      - the shadow agreement rate, unchanged, beside them.
    - **Which PRs needed outside help.** The same rows broken down by review
      profile, panel, rounds and diff size, from the run metadata. At these
@@ -389,6 +445,32 @@ brief, since it already checks the brief against the commit the coder starts
 from; the coder makes it executable; and the criteria map cites it. V2
 becomes a story only if V1's pilot shows the evidence is read and used.
 
+*A second candidate for V2: mutation of the lines the change adds.* A
+written scenario shows the feature does what was asked. It does not show
+that the feature's tests would notice if it stopped. The mechanical check
+for that is V1's red run turned around: make one small edit at a time to
+the lines the change added, such as `<` to `<=`, and run the tests the
+criteria map names. An edit no test fails on is a line nothing checks.
+Like V1 it needs no agent and spends no tokens, and unlike V1 it says
+something about new code. *Proposed*, if V2 is built:
+
+- **Scoped to the change.** Only lines the change added are edited, and
+  only the tests named in the criteria map are run. This is not a mutation
+  score for the suite (*Non-goals*).
+- **Bounded.** Each edit costs one run of the named tests, so the number
+  of edits per PR is capped and the report says how many were tried.
+- **It reports first.** A surviving edit is listed in the PR body with
+  its line and the edit made. Some survivors are edits that change no
+  behaviour, so a survivor is a line to look at and not a verdict.
+  Google Cloud's loop gave the survivors to the coder to repair, for at
+  most two cycles (*Evidence*). That is a change to the loop and waits on
+  a reading, as open question 6 does for V1.
+- **Python first, tool not chosen.** The gate's trees carry no git
+  metadata, and whether an existing Python mutation tool can be limited
+  to given lines and run in such a tree has not been checked.
+
+Whether V2 is the scenario, this, or both is open question 8.
+
 ## Proposed decisions
 
 1. **Evidence on the PR comes before any change to the review panel.** A
@@ -426,7 +508,9 @@ PR, and each confirmed escape has a recorded prevention.
 - Replacing the test gate or the test-quality persona. V1 checks one claim
   the gate cannot: that a test would fail without the change.
 - Coverage targets or mutation testing across the suite. V1 runs the tests
-  a review names for its criteria and nothing wider.
+  a review names for its criteria and nothing wider. The mutation candidate
+  in V2's outline is limited to the lines a change adds and is not built
+  here.
 
 ## Open questions
 
@@ -451,6 +535,12 @@ PR, and each confirmed escape has a recorded prevention.
 7. Who records a criterion's symptom? The proposal is the coder, in the
    criteria map. For a fix to an outside finding it could be taken from the
    finding, which would make it independent of the coder.
+8. If V2 is built, is it the written scenario, mutation of the lines the
+   change adds, or both? The scenario needs someone other than the coder
+   to write it. The mutation run needs only test runs, and its cost and
+   its false survivors are unmeasured here.
+9. Is the flagged column worth its hand work? It adds one judgement per
+   confirmed defect to D0's manual reading.
 
 ## Provenance
 
@@ -460,3 +550,4 @@ PR, and each confirmed escape has a recorded prevention.
 | D0's revision-tied review states, defect timing, stated window and prevention column | the review of 2026-12-01 on PR #466 | 2026-12-01 |
 | V1, V2 in outline, and the split into two documents | the review of 2026-12-01 on PR #466, narrowed with Dave to the bug-fix proof first | 2026-12-01 |
 | V1's pinned defective revision, recorded symptom, candidate-failure result and freshness on head and base; D0's near miss tied to the would-merge head | the second review of 2026-12-01 on PR #466 | 2026-12-01 |
+| D0's flagged column; the mutation candidate in V2's outline | Google Cloud's "Designing Better Loops" post, read at Dave's request | 2026-12-19 |
