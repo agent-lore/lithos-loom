@@ -31,7 +31,10 @@ labels: [lithos-loom, story-develop, review, verification, planning]
 > **Added 2026-12-19**, after reading Google Cloud's guardrail study
 > (*Evidence*): one column in D0's ledger, whether a confirmed defect had
 > been flagged, and a second candidate in V2's outline, mutation of the
-> lines a change adds. No story is added and nothing in V1 changes.
+> lines a change adds. No story is added. Revised the same day after a
+> review of that commit: the column allows for records loom did not keep
+> and tells a fact in the brief from a direction to the coder, and V1
+> says what a test that did not run counts as.
 
 ## Summary
 
@@ -152,9 +155,10 @@ PRD:
   (6.8% against 5.1%).
 
 The first two are the case for V1 from someone else's runs. The third is
-about loom's own loop: the brief review at dispatch and the panel both hand
-the coder a list to fix, and nothing loom records says where its escaped
-defects sit relative to that list.
+about loom's own loop: a brief review that makes a scope cut or a decision,
+and a panel that raises a blocking finding, each hand the coder a list to
+act on, and nothing loom records says where its escaped defects sit
+relative to that list.
 
 The limits are the authors' own. The coding runs were on self-contained
 Python repositories, and their keyless judges, which are what a review
@@ -269,23 +273,56 @@ Not in scope, and not possible after this PRD:
      the next investment. *A better executable check* is the case for V1
      and V2, *a clearer criterion* for the brief review at dispatch, and *a
      different review* is the trigger for `review-miss-diagnosis.md`.
-   - **Each confirmed defect records whether it had been flagged.** One
-     of:
-     - *flagged at the brief*: a brief-review addendum on the story named
-       the behaviour the defect is in.
-     - *flagged in review*: a panel finding in the run named it, whatever
-       status the finding ended with.
-     - *unflagged*: neither did.
+   - **Each confirmed defect records whether it had been flagged, from
+     two sources read separately.** The entries are made by hand.
+     - *At the brief.* A brief-review addendum holds three kinds of item.
+       A fact describes the code as it stands and asks for nothing. A
+       scope cut or a decision changes what the coder is to build. The
+       entry is *directed* when a scope cut or decision covered the
+       behaviour the defect is in, *mentioned* when only a fact named
+       it, and *neither* when no item did. A fact that names a code path
+       is not a request to change it, so *mentioned* is never counted as
+       flagged.
+     - *In review.* *Raised* when a panel finding in the run named the
+       behaviour, whatever status the finding ended with. *Not raised*
+       when the findings of every round are on record and none did.
+     - *Unknown*, for either source, when its record is incomplete. The
+       two negative entries, *neither* and *not raised*, are made only
+       from a complete record.
+   - **The review record is incomplete for most delivered runs.** A run
+     that delivers deletes its work directory, and each round's reviews
+     go with it. What stays on the story is the number of rounds, the
+     final panel's findings counted by severity, and the findings still
+     open at exit. A blocker raised in round one and marked fixed in
+     round two is in none of them.
+     - The record is complete where the story's only run delivered in
+       one round: its only reviews are the final ones.
+     - Otherwise *raised* can still be entered where the finding
+       survives: open at exit, filed as its own task because it was out
+       of scope, or quoted in the PR thread. *Not raised* cannot.
+     - The brief is better kept. The Lithos story holds every addendum
+       whole. The PR body may cut one short, so the story is the source.
 
-     The entry is made by hand, from the addenda in the PR body and the
-     run's findings. Where both apply, both are recorded. Beside it the
-     ledger records, for every PR, whether the run had an addendum or a
-     blocking finding at all, so the unflagged defects can be read against
-     the runs that had a list to fix and the runs that had none. This is
-     the reading the Google Cloud result asks for (*Evidence*). It shows
-     where defects sit. It cannot show that the list caused them: loom has
-     no arm without review, and the PRs delivered before the brief review
-     was switched on differ from the later ones in more than that.
+     The ledger shows, for each source, how many PRs have a complete
+     record, and the manual reading goes ahead with the gaps shown.
+     Keeping each round's findings from here on is a change to what a
+     delivering run writes. It is not part of this story, and whether to
+     make it is open question 10.
+   - **Every PR records whether the coder was given a list to act on.**
+     At the brief, that is a scope cut or a decision. An addendum of
+     facts alone is not a list. In review, it is a blocking finding in
+     any round. Each is yes, no or unknown on the rule above. A run of
+     more than one round had a fix round, and the round count does not
+     say whether a reviewer or a failing check caused it.
+
+     Every merged PR whose window has closed is placed in a group,
+     including those with no defect, so that defects are read per
+     delivery in each group. This is the reading the Google Cloud result
+     asks for (*Evidence*), in a coarser unit: they counted failures
+     among requirements and this counts PRs. It shows where defects sit.
+     It cannot show that the list caused them: loom has no arm without
+     review, and the PRs delivered before the brief review was switched
+     on differ from the later ones in more than that.
    - **The numbers**, per project and overall, each with its count and 95%
      Wilson interval:
      - the share of merged PRs reviewed at the merged head, and the share
@@ -295,8 +332,12 @@ Not in scope, and not possible after this PRD:
      - the rate of PRs with a shipped defect, over merged PRs whose window
        has closed, with the count still in window beside it;
      - confirmed defects by prevention;
-     - confirmed defects by whether they had been flagged, split by
-       whether the run had a list to fix;
+     - for each source, the merged PRs whose window has closed by
+       whether the coder had a list to act on (yes, no, unknown), and in
+       each group how many have a confirmed defect that was neither
+       directed nor raised;
+     - confirmed defects by their entry for each source, unknowns
+       included, with the count of PRs whose record is complete;
      - the shadow agreement rate, unchanged, beside them.
    - **Which PRs needed outside help.** The same rows broken down by review
      profile, panel, rounds and diff size, from the run metadata. At these
@@ -355,20 +396,34 @@ Not in scope, and not possible after this PRD:
      any other reason is *inconclusive*, and so is a criterion with no
      symptom recorded. The report prints the observed failure beside the
      recorded one.
-   - **Results.** Each run is recorded as passed, failed on an assertion,
-     errored before the test ran, or timed out, so the report says which
-     side had a problem. Each criterion then gets one result:
-     - *failing on the candidate*: the green run did not pass. This is
-       decided first, whatever the red run did, and it leads the report.
-     - *verified*: the green run passed, and the red run failed with the
-       recorded symptom.
+   - **Results.** Each run records what happened to the named test:
+     passed, failed on an assertion, errored before the test ran, timed
+     out, skipped, marked as an expected failure, or not collected. That
+     is read from the runner's outcome for the test and never from the
+     exit code. `pytest` exits 0 when the test it was asked for is
+     skipped: `tests/test_graph_live.py`, run with no live service on
+     2026-12-19, gave two skipped, none passed and exit 0. So the report
+     says which side had a problem. Each criterion then gets one result:
+     - *failing on the candidate*: the green run failed, errored or timed
+       out. This is decided first, whatever the red run did, and it leads
+       the report.
+     - *not run on the candidate*: on the candidate the named test was
+       skipped, marked as an expected failure (whether it then failed or
+       passed), or not collected. This is decided second, whatever the
+       red run did, and the report gives the runner's reason. A red run
+       that reproduces the symptom beside a skipped green run has shown
+       nothing about the fix.
+     - *verified*: the named test ran and passed on the candidate, and
+       the red run failed with the recorded symptom.
      - *not detecting*: the green run passed and the red run passed too.
        The test does not test the change. A test that passes on the
        defective revision and fails on the candidate is *failing on the
        candidate*, never this.
      - *inconclusive*: the green run passed and the red run could not make
        the comparison, for one of the reasons above, or because it errored
-       before the test ran, timed out, or the criterion names no test.
+       before the test ran, timed out, was skipped, was marked as an
+       expected failure or was not collected, or the criterion names no
+       test.
      - *owed*: the criterion says `none: <why>` because the behaviour needs
        a live service or a human judgement. The entry records the specific
        check still owed.
@@ -389,9 +444,9 @@ Not in scope, and not possible after this PRD:
      a test *failing on the candidate*, then anything unverified, and then
      lists, per criterion, the behaviour, the test, the result, the status
      of each run, the recorded and observed symptom, the defective revision,
-     the head and base it was run against, and where the output is. *Not
-     detecting*, *inconclusive* and *owed* are all shown as **unverified**,
-     each with its reason.
+     the head and base it was run against, and where the output is. *Not run
+     on the candidate*, *not detecting*, *inconclusive* and *owed* are all
+     shown as **unverified**, each with its reason.
    - **Evidence follows the head and the base.** A result is recorded
      against the pair of head and base it was collected on, the same pair
      the merge gate keys its re-runs on. When either moves, the result is
@@ -417,6 +472,9 @@ Not in scope, and not possible after this PRD:
        where the feature is absent, does not come out *verified*;
      - a test that passes on the defective revision and fails on the
        candidate comes out *failing on the candidate*;
+     - a test that fails with its symptom on the defective revision and
+       is skipped on the candidate comes out *not run on the candidate*,
+       never *verified*, and so does one marked as an expected failure;
      - a base that moves with no push makes the recorded evidence stale.
 
      The classification is unit-tested hermetically. The real path runs on
@@ -450,7 +508,10 @@ written scenario shows the feature does what was asked. It does not show
 that the feature's tests would notice if it stopped. The mechanical check
 for that is V1's red run turned around: make one small edit at a time to
 the lines the change added, such as `<` to `<=`, and run the tests the
-criteria map names. An edit no test fails on is a line nothing checks.
+criteria map names. An edit that none of those tests fails on is an edit
+they did not detect. It is not a line nothing checks: the tests may run
+both sides of `x < limit` and miss only the case where the two are equal,
+and a test the criteria map does not name may catch the edit.
 Like V1 it needs no agent and spends no tokens, and unlike V1 it says
 something about new code. *Proposed*, if V2 is built:
 
@@ -461,7 +522,8 @@ something about new code. *Proposed*, if V2 is built:
   of edits per PR is capped and the report says how many were tried.
 - **It reports first.** A surviving edit is listed in the PR body with
   its line and the edit made. Some survivors are edits that change no
-  behaviour, so a survivor is a line to look at and not a verdict.
+  behaviour, so a survivor is one undetected edit to look at and not a
+  verdict on the line.
   Google Cloud's loop gave the survivors to the coder to repair, for at
   most two cycles (*Evidence*). That is a change to the loop and waits on
   a reading, as open question 6 does for V1.
@@ -539,8 +601,14 @@ PR, and each confirmed escape has a recorded prevention.
    change adds, or both? The scenario needs someone other than the coder
    to write it. The mutation run needs only test runs, and its cost and
    its false survivors are unmeasured here.
-9. Is the flagged column worth its hand work? It adds one judgement per
-   confirmed defect to D0's manual reading.
+9. Is the flagged column worth its hand work? It adds two judgements per
+   confirmed defect to D0's manual reading, and for most delivered runs
+   the review half will read *unknown*.
+10. Should a delivering run keep its findings from every round, with
+    their final status, on the story? Without that the review half of
+    the flagged column stays mostly unknown for new PRs too. It is a
+    small change to what a run writes and is worth making only if the
+    first reading shows the split is worth keeping.
 
 ## Provenance
 
@@ -551,3 +619,4 @@ PR, and each confirmed escape has a recorded prevention.
 | V1, V2 in outline, and the split into two documents | the review of 2026-12-01 on PR #466, narrowed with Dave to the bug-fix proof first | 2026-12-01 |
 | V1's pinned defective revision, recorded symptom, candidate-failure result and freshness on head and base; D0's near miss tied to the would-merge head | the second review of 2026-12-01 on PR #466 | 2026-12-01 |
 | D0's flagged column; the mutation candidate in V2's outline | Google Cloud's "Designing Better Loops" post, read at Dave's request | 2026-12-19 |
+| The flagged column's unknown entries, its split of facts from directions and its per-delivery groups; V1's *not run on the candidate*; what a surviving edit shows | the review of 2026-12-19 on PR #466 | 2026-12-19 |
