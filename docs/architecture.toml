@@ -76,91 +76,20 @@ Core        = ["Cli", "Plugins", "Subscriptions", "Sources", "Render", "Doctor",
 Foundation  = ["Bus", "Config", "Errors", "LithosClient", "GitHub", "Tasks", "Notifications", "State", "Runners", "Supervisor", "ProjectContext"]
 
 # Architecture metric limits, checked by tests/guardrail/test_metrics_budgets.py
-# against the metrics snapshot (docs/generated/metrics.md explains each one).
-# CI enforces invariants; review thresholds prompt judgment. For adjustments, follow
-# AGENTS.md's "Metric limits guide architectural judgment" rule and explain
-# the tradeoff alongside the change.
+# against freshly measured metrics (`make diagrams` writes .guardrail/metrics.md,
+# which explains each one). CI enforces invariants; review thresholds prompt
+# judgment. For adjustments, follow AGENTS.md's "Metric limits guide architectural
+# judgment" rule and explain the tradeoff alongside the change.
 #
-# Size and count ceilings retain their accepted values as review thresholds.
-# They guide design judgment; they do not require mechanical splitting.
+# Hold invariants and ceilings with headroom here — never a count pinned at
+# today's value, which every PR that moves it must edit. A new cross-component
+# dependency or a new/worsened over-threshold module is judged against the PR
+# base instead (see [review]); cross_component_edges and modules_over_800_lines
+# left this table with kit 1.7 for that reason.
 # See [review], [policies], and docs/quality-guide.md.
 [budgets]
-cross_component_edges  = 72   # 71->72: M1 (664d84c4) — `gates --shadow` (Cli) reports its agreement rate with the eval harness's Wilson interval, imported from evals.review.stats (Evals) rather than copied; moving it to a new Foundation module would cost two edges, not one; same tier (Core -> Core), direction: sideways; 65->68: b91177d2 notifications.py (Notifications) imported by Subscriptions + Children, and importing GitHub; 68->70: #407 slice 2a — the daemon entry (main) imports Runners for the boot-time orphan-container reap (the one place that runs before any child), and the develop CLI imports Runners for the SIGTERM-as-SystemExit install shared with the plugin entry (both run subprocess lifecycles the daemon terminates); direction: down; 70->71: #431 — the watcher's dispatchers publish a crashed child's last output line into a story's finding, so Subscriptions imports publish_text (Plugins) for the ONE neutraliser every publisher shares rather than copying its character class; same tier (Core -> Core), direction: sideways
 component_cycles       = 1    # Render <-> Subscriptions; goal: 0
 module_cycles          = 1    # agent_session <-> panel <-> rounds SCC; goal: 0
-modules_over_800_lines = 17 # 16->17: #456 — converge.py 798->807: _loop_and_deliver, the tail every
-                               # converge mode shares, now sets the PRD S4 regenerate pass once
-                               # (four lines plus the why) instead of one mode wiring it. Moving the
-                               # shared tail out of converge.py to shed nine lines would separate the
-                               # three modes from the loop they hand off to; the count moves.
-                               # 15->16: 10cc6310 (brief review, phase 2) — pr_delivery.py 791->801:
-                               # build_pr_body gains the `brief_review` section argument and
-                               # deliver() passes pr_section(config.brief_facts). The PR body's
-                               # sections are composed in one place, so the new section is placed
-                               # there beside its siblings; the section's own text lives in
-                               # brief_review_auto.py. Splitting the body builder only to shed ten
-                               # lines would scatter one ordered composition; the count moves.
-                               # 14->15: 604fb936 (brief review, PR 2) — gates.py 800->922: the
-                               # brief-review gate's description fences the draft addendum the
-                               # operator edits, and brief_review_block() reads it back on the
-                               # dispatch path. A gate's description is gates.py's concern
-                               # (human_gate_brief sits beside it), and the fence contract's writer
-                               # and reader belong together; moving a 120-line piece of the gate's
-                               # own text out of the gate module only to stay under 800 would
-                               # scatter it, so the count moves instead;
-                               # 13->14: R5a (77064874) — develop.py 798->801: _coder_summary now
-                               # quotes the coder's criteria map into the round-1 review (the map
-                               # logic itself lives in criteria_map.py; develop only imports and
-                               # calls it); splitting develop() for three lines is not the better design;
-                               # 12->13: M1 (664d84c4) — _develop_pr_merge.py (815) is where each
-                               # pr-gate resolution happens, so it hands the shadow-merge record its
-                               # inputs on all three exits (open, merged, closed); the logic itself
-                               # lives in shadow_merge.py and the resolver only wires it;
-                               # 11->12: 5dbeb0c8 slice C — run_outcome.py (819) took the ATOMIC
-                               # state.json write the per-round checkpoint depends on
-                               # (correctness/f-001: an in-place rewrite truncates first, so a host
-                               # death mid-write — the one boundary this slice exists to survive —
-                               # left no checkpoint and destroyed the previous round's) plus the two
-                               # new marker-inventory entries. The module is the on-disk contract
-                               # three processes read, and most of its size is that contract written
-                               # down; it may not import the shared temp+fsync+rename helper (it is
-                               # pinned as a stdlib + .idempotency leaf, tests/guardrail/
-                               # test_run_outcome_leaf.py), so the writer is inlined. The next change
-                               # that grows it takes the converge/converge-push block writers into
-                               # their own module, leaving the classifier the readers import;
-                               # 8->6 via ARCH-9 slices 1-2; 6->7: rounds.py (821) gained the admitted
-                               # no-change round (PR #396 review) — the round pipeline is one
-                               # responsibility and its phases read best in one place, so the
-                               # budget moves rather than the phases; 7->8: route_runner.py
-                               # (802) gained the ADR 0012 forget-on-not-ready hook — six lines
-                               # in the one dispatch path whose guards (decline, readiness,
-                               # admission, claim) must read in order; no seam worth a module;
-                               # 8->9: external_remediation.py (813, was exactly 800) records the
-                               # failed outcome on its two no-verdict paths and clears the previous
-                               # round's at the reservation (#408) — a dozen lines in the run's
-                               # dispatch / crash / no-result tail; the writes live in remediation_lifecycle/_outcome.py;
-                               # 9->10: cli/_deliver_lithos.py (809, was 788) — the story read learned
-                               # to tell this delivery's own dispatch hold from a foreign run by agent
-                               # (converge f6babfd8 correctness/f-001; the rule is a docstring beside
-                               # the filter it governs). The module is deliver's Lithos half — read the
-                               # story, raise/adopt the pr gate, retire the human gates, post the finding
-                               # — one responsibility read in order; the next change that grows it takes
-                               # the gate step (gate_delivery + retirement) into its own module;
-                               # HELD at 10 through PR #426: the weak approval floor grew three
-                               # rounds of authorial-text rules (quotes, structural fences, HTML
-                               # comments, value enumerations, soft wraps), which took
-                               # github_models.py past 800 — so the approval vocabulary was
-                               # EXTRACTED to github_approval.py (517 lines: the phrase
-                               # vocabulary, the unit splitters, the masks and both classifiers),
-                               # leaving github_models the payload models + parsers it says it is
-                               # (552). github_models re-exports the two public names, as
-                               # github_client re-exports the dataclasses; direction: down
-                               # 10->11: cli/deliver.py (829, was 789) — the chained converge moved INSIDE the
-                               # claimed phase (PR #427 review, Medium 1: it must run after the PR exists and
-                               # before the pr gate, under the same claims), and the command tail became the
-                               # exit-code rule; the step's body itself lives in _deliver_converge.py, the
-                               # preflight refusals in _deliver_preflight.py — what remains is the one
-                               # ordered sequence whose steps must read in order;
 max_module_lines       = 2100 # stop-loss; 2210->2100 after PRD S6 extracted the wire
                                # types (Task / Note / … / WriteStatus) into lithos_types,
                                # taking lithos_client from 2228 to ~2030. The parsers are
@@ -210,20 +139,24 @@ exclude_modules = [
     "lithos_loom.notifications",
 ]
 
-# Kit 1.6: merge this baseline before enabling changed-code review gates.
+# PR CI measures the base and the head with the same analyzer and reports new
+# or worsened over-threshold functions/modules and new cross-component
+# dependencies. Set an enforce_* flag to make that finding block the PR.
 [review]
 function_complexity = 10
 function_length = 75
 module_lines = 800
 enforce_new = false
 enforce_worsened = false
+enforce_new_edges = false
 
 # Dependency/cycle contracts remain invariants; size/count thresholds prompt review.
+# component_edge: a new cross-component dependency, judged against the PR base.
+# Accepted findings live one per file in docs/architecture-exceptions/.
 [policies]
-cross_component_edges = "review"
+component_edge = "review"
 component_cycles = "invariant"
 module_cycles = "invariant"
-modules_over_800_lines = "review"
 max_module_lines = "review"
 cross_module_private_refs = "invariant"
 tests_private_imports = "invariant"
