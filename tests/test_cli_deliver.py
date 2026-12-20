@@ -2695,12 +2695,35 @@ def test_a_failed_upstream_write_never_unwinds_the_push(
     assert (_get(lithos, "gate-human")).status == "completed"
 
 
+@pytest.mark.parametrize(
+    ("failure", "named"),
+    [
+        pytest.param(
+            LithosClientError("boom", "gate stuck"), "gate stuck", id="refused"
+        ),
+        # a connection lost mid-command arrives as anyio's group (#472)
+        pytest.param(
+            ExceptionGroup(
+                "unhandled errors in a TaskGroup",
+                [ConnectionError("All connection attempts failed")],
+            ),
+            "All connection attempts failed",
+            id="outage",
+        ),
+    ],
+)
 def test_a_gate_problem_is_named_once_in_the_finding(
-    host, lithos: FakeLithosClient, run_dir: Path, repo: Path, gh: dict
+    host,
+    lithos: FakeLithosClient,
+    run_dir: Path,
+    repo: Path,
+    gh: dict,
+    failure: Exception,
+    named: str,
 ) -> None:
     """correctness/f-005: `notes` already carries every gate-phase problem, so
     reading `outcome.problems` again printed each one twice."""
-    lithos.raise_on["task_complete"] = LithosClientError("boom", "gate stuck")
+    lithos.raise_on["task_complete"] = failure
 
     result = _invoke(_RUN)
 
@@ -2708,6 +2731,7 @@ def test_a_gate_problem_is_named_once_in_the_finding(
     summary = lithos.findings[-1]["summary"]
     assert summary.count("could not complete the needs-human gate") == 1
     assert summary.count("[Friction]") == 1
+    assert named in summary and "TaskGroup" not in summary
 
 
 def test_only_the_stops_own_escalation_is_retired(

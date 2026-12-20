@@ -88,6 +88,10 @@ def _config(tmp_path: Path) -> Path:
         ),
         pytest.param(["brief-reviews"], 1, id="brief-reviews"),
         pytest.param(["run", "--dry-run"], 2, id="run-dry-run"),
+        pytest.param(["project", "enable-github", "demo"], 1, id="enable-github"),
+        pytest.param(
+            ["project", "migrate-github-tags", "--dry-run"], 1, id="migrate-tags"
+        ),
         pytest.param(["doctor"], 1, id="doctor"),
     ],
 )

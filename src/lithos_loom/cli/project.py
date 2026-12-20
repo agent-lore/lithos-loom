@@ -33,7 +33,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import typer
 
@@ -1017,10 +1017,9 @@ def import_project(
         except PartialImportError as exc:
             raise ProjectImportError(
                 f"lithos-loom: partial import — created {exc.n_created}/"
-                f"{exc.n_total} tasks before failure ({exc.underlying}). "
-                f"A [Friction] finding has been posted with the recovery "
-                f"command; re-run with --tasks-only --slug {resolved_slug} "
-                f"--force-tasks to complete.",
+                f"{exc.n_total} tasks before failure "
+                f"({error_text(exc.underlying)}). {exc.finding_note}; re-run with "
+                f"--tasks-only --slug {resolved_slug} --force-tasks to complete.",
                 1,
             ) from exc
         except (OSError, ExceptionGroup) as exc:
@@ -1641,7 +1640,9 @@ def project_migrate_github_tags(
 
     try:
         items = asyncio.run(migrate_github_tags(cfg=cfg, dry_run=dry_run))
-    except (OSError, LithosClientError) as exc:
+    except (OSError, ExceptionGroup) as exc:
+        _exit_unreachable(cfg, exc)
+    except LithosClientError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(1)
 
@@ -1699,7 +1700,19 @@ def _run_github_metadata_mutation(
     except GithubMetadataError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(2)
-    except (OSError, LithosClientError) as exc:
+    except (OSError, ExceptionGroup) as exc:
+        _exit_unreachable(cfg, exc)
+    except LithosClientError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(1)
     typer.echo(success_message(result))
+
+
+def _exit_unreachable(cfg: LoomConfig, exc: BaseException) -> NoReturn:
+    """Report a Lithos that could not be reached, naming the cause, and exit 1."""
+    typer.echo(
+        f"lithos-loom: could not reach Lithos at "
+        f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
+        err=True,
+    )
+    sys.exit(1)

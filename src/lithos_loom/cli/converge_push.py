@@ -181,6 +181,10 @@ async def _lithos_coro(
     own ``run_id`` — because completing an ``external-remediation`` gate is
     the operator's consent to spend another budget: another run's gate, or one
     raised for another reason, is a decision nobody made here and is left open.
+
+    Each step also catches ``ExceptionGroup``: a connection lost mid-command
+    arrives as anyio's group, and escaping here would lose a finding that
+    already landed (#472).
     """
     problems: list[str] = []
     completed = ""
@@ -191,9 +195,10 @@ async def _lithos_coro(
                 await client.finding_post(
                     task_id=story_id, summary=summary, agent=agent
                 )
-            except (LithosClientError, OSError) as exc:
+            except (LithosClientError, OSError, ExceptionGroup) as exc:
                 problems.append(
-                    f"could not post {CONVERGE_PUSHED} on {story_id} ({exc})"
+                    f"could not post {CONVERGE_PUSHED} on {story_id} "
+                    f"({error_text(exc)})"
                 )
             else:
                 posted = True
@@ -204,8 +209,10 @@ async def _lithos_coro(
         # and the next run post the audit a second time.
         try:
             story = await read_story(client, story_id)
-        except (LithosClientError, LithosLoomError, OSError) as exc:
-            problems.append(f"--complete-gate: could not read {story_id} ({exc})")
+        except (LithosClientError, LithosLoomError, OSError, ExceptionGroup) as exc:
+            problems.append(
+                f"--complete-gate: could not read {story_id} ({error_text(exc)})"
+            )
             return posted, completed, problems
         targets = [
             g
@@ -221,8 +228,10 @@ async def _lithos_coro(
         for gate in targets:
             try:
                 await client.task_complete(task_id=gate.gate_id, agent=agent)
-            except (LithosClientError, OSError) as exc:
-                problems.append(f"could not complete gate {gate.gate_id} ({exc})")
+            except (LithosClientError, OSError, ExceptionGroup) as exc:
+                problems.append(
+                    f"could not complete gate {gate.gate_id} ({error_text(exc)})"
+                )
             else:
                 completed = gate.gate_id
     return posted, completed, problems
@@ -724,9 +733,10 @@ def _post_epilogue(
             )
         )
     except (LithosClientError, LithosLoomError, OSError, ExceptionGroup) as exc:
-        # LithosLoomError covers the story read's own refusal (a story that is
-        # gone). Nothing here may turn a landed push into a crash.
-        return [*notes, f"Lithos: {error_text(exc)}; the finding was not posted"]
+        # Only the connect itself gets here: each step catches its own
+        # failure. Nothing here may turn a landed push into a crash.
+        undone = "the finding was not posted" if post_finding else "no gate was touched"
+        return [*notes, f"Lithos: {error_text(exc)}; {undone}"]
     if posted or gate_id:
         with contextlib.suppress(OSError):
             run_outcome.record_converge_push(
