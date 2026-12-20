@@ -142,6 +142,68 @@ def test_invalid_toml_surfaces_clear_error(
         load_config()
 
 
+# ── orchestrator.agent_id is a Lithos agent id (e0d12aeb) ──────────────
+
+
+def _orchestrator_toml(agent_id: str) -> str:
+    return dedent(
+        f"""
+        [orchestrator]
+        agent_id = "{agent_id}"
+        lithos_url = "http://localhost:8765"
+        """
+    )
+
+
+@pytest.mark.parametrize(
+    "agent_id",
+    ["Lithos-Loom-Samsara", "lithos_loom", "lithos.loom", "lithos loom", "loom-"],
+)
+def test_agent_id_lithos_would_refuse_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent_id: str
+) -> None:
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(_orchestrator_toml(agent_id))
+    monkeypatch.setenv("LITHOS_LOOM_CONFIG", str(cfg_path))
+
+    with pytest.raises(ConfigError) as exc:
+        load_config()
+
+    message = str(exc.value)
+    assert "orchestrator.agent_id" in message
+    assert repr(agent_id) in message
+    assert "lowercase letters, digits and hyphens" in message
+
+
+def test_agent_id_whose_deliver_hold_is_too_long_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The host id itself fits, but `develop deliver` claims as
+    `<id>-deliver`, which Lithos would refuse at more than 64 characters."""
+    agent_id = "x" * 57
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(_orchestrator_toml(agent_id))
+    monkeypatch.setenv("LITHOS_LOOM_CONFIG", str(cfg_path))
+
+    with pytest.raises(ConfigError) as exc:
+        load_config()
+
+    message = str(exc.value)
+    assert f"{agent_id}-deliver" in message
+    assert "develop deliver" in message
+
+
+def test_longest_agent_id_whose_deliver_hold_fits_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent_id = "x" * 56
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(_orchestrator_toml(agent_id))
+    monkeypatch.setenv("LITHOS_LOOM_CONFIG", str(cfg_path))
+
+    assert load_config().orchestrator.agent_id == agent_id
+
+
 # ── RouteConfig.human_blocking (Slice 1 US8) ───────────────────────────
 
 

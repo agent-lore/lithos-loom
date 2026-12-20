@@ -102,6 +102,7 @@ root_package = "lithos_loom"
 name = "Foundation must not import Core or Entrypoints"
 type = "forbidden"
 source_modules = [
+    "lithos_loom.agent_ids",
     "lithos_loom.bus",
     "lithos_loom.config",
     "lithos_loom.errors",

@@ -49,9 +49,10 @@ from lithos_loom.config import (
 )
 from lithos_loom.doctor import (
     CheckResult,
+    boot_refusal,
     format_results,
+    run_lithos_checks,
     run_project_checks,
-    run_task_graph_checks,
     run_vault_checks,
     run_with_lithos_client,
 )
@@ -234,14 +235,14 @@ def doctor(
         help="Explicit TOML config path.",
     ),
 ) -> None:
-    """Verify the vault is writable, Lithos speaks the task-graph extension,
-    and project TOML entries match Lithos.
+    """Verify the vault is writable, Lithos accepts loom's agent id and speaks
+    the task-graph extension, and project TOML entries match Lithos.
 
     Runs three vault probes (vault_path exists, ``_lithos/`` creatable,
-    write+read round-trip), probes the Lithos task-graph extension end to end
-    (the same capability the daemon boot gate requires — Epic G US1), and
-    verifies every TOML ``[projects.<slug>]`` entry has a matching Lithos
-    project-context doc.
+    write+read round-trip), registers the orchestrator agent id, probes the
+    Lithos task-graph extension end to end (the same checks the daemon boot
+    gate requires — Epic G US1), and verifies every TOML ``[projects.<slug>]``
+    entry has a matching Lithos project-context doc.
 
     Exit codes: 0 if all checks passed (or were skipped); 1 if any
     check failed; 2 if the config couldn't be loaded.
@@ -293,34 +294,35 @@ async def _run_project_checks_async(cfg: LoomConfig) -> list[CheckResult]:
 
 
 async def _run_task_graph_checks_async(cfg: LoomConfig) -> list[CheckResult]:
-    """:func:`run_task_graph_checks` with a one-shot client.
+    """:func:`run_lithos_checks` (agent registration, then the task-graph
+    probe) with a one-shot client.
 
     A failure to even connect is ``lithos_unreachable``
     (:func:`run_with_lithos_client`) — distinct from the
-    ``task_graph_extension`` failure the probe itself returns when the server
-    is reachable but incompatible. Both fail the boot gate.
+    ``agent_registration`` and ``task_graph_extension`` failures the checks
+    return when the server is reachable. All of them fail the boot gate.
     """
     agent = cfg.orchestrator.agent_id
     return await run_with_lithos_client(
-        cfg, LithosClient, lambda client: run_task_graph_checks(client, agent=agent)
+        cfg, LithosClient, lambda client: run_lithos_checks(client, agent=agent)
     )
 
 
 def _require_task_graph_or_exit(cfg: LoomConfig) -> None:
-    """Boot gate: run the task-graph probe and refuse to start on any failure.
+    """Boot gate: register the agent id, run the task-graph probe, and refuse
+    to start on any failure.
 
-    Echoes each check line, then exits non-zero if the extension is missing /
-    broken or Lithos is unreachable — the daemon cannot schedule dependencies
+    Echoes each check line, then exits non-zero if Lithos refuses the agent
+    id, the extension is missing / broken or Lithos is unreachable — every
+    daemon write needs the id, and the daemon cannot schedule dependencies
     without the server-side ready-queue, so it must not start half-crippled.
     """
     results = asyncio.run(_run_task_graph_checks_async(cfg))
     for line in format_results(results):
         typer.echo(line)
-    if any(not r.passed for r in results):
-        typer.echo(
-            "refusing to start: the Lithos task-graph extension is required "
-            "(run `lithos-loom doctor` to diagnose)"
-        )
+    refusal = boot_refusal(results)
+    if refusal is not None:
+        typer.echo(refusal)
         raise typer.Exit(1)
 
 

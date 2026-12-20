@@ -33,7 +33,7 @@ TOML config discovery/loading and the config dataclasses (LoomConfig, Orchestrat
 
 ## Dependencies
 
-- Depends on: [Errors](Errors.md)
+- Depends on: [Errors](Errors.md), [LithosClient](LithosClient.md)
 - Used by: [Children](Children.md), [Cli](Cli.md), [Doctor](Doctor.md), [Entrypoint](Entrypoint.md), [Plugins](Plugins.md), [Render](Render.md), [Subscriptions](Subscriptions.md), [Supervisor](Supervisor.md)
 
 [← all generated docs](../README.md)

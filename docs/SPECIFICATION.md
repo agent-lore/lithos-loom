@@ -279,7 +279,7 @@ Loom reads one TOML file per process. Discovery order:
 # ── Required ──────────────────────────────────────────────────────────
 
 [orchestrator]
-agent_id      = "lithos-orchestrator-<host>"  # claim attribution; must be unique per host
+agent_id      = "lithos-orchestrator-<host>"  # claim attribution; must be unique per host; a valid Lithos agent id, at most 56 characters (§3.2)
 lithos_url    = "http://localhost:8765"        # Lithos MCP-over-SSE endpoint
 work_dir      = "/tmp/lithos-loom"             # per-task staging tree
 log_level              = "info"                # debug | info | warning | error
@@ -515,6 +515,8 @@ on_needs_human = "curl -d @- https://ntfy.sh/your-topic"
 
 **Orphan / dead config vs deferred.** These are *routing* questions, so they key off whether a task's tags **matched** a route — not whether it would claim right now. A deferred task is routed and waiting, so it is **not** an orphan, and a route matching only deferred tasks is **not** dead config; reporting either would send the operator to fix routing that is already correct. Deferred tasks instead get their own informational summary section (`deferred tasks (N) — routed, waiting on Lithos's ready-queue`), with the per-task reasons in the table above.
 
+**Agent ids (e0d12aeb).** Lithos refuses a write by an agent id that is not in its registry (`agent_not_registered`) and refuses to register an id that is not lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 64 characters (`invalid_agent_id`). Loom writes as three ids: `orchestrator.agent_id` (the daemon's children and the CLI), `lithos-loom-story-develop` (the story-develop plugin), and `<orchestrator.agent_id>-deliver` (`develop deliver`'s dispatch hold, §4.15c). A `LithosClient` opened with an agent id registers it (`lithos_agent_register`, name `Lithos Loom (<id>)`, type `orchestrator`) just before the client's first write, once per process per Lithos URL; a refused or unconfirmed registration fails that write and is retried by the next one. Lithos checks registration only on writes, so a command that only reads (`--dry-run`, `--shadow`, previews, `develop deliver`'s preflight) leaves the registry alone. `doctor` and the `run` boot gate register explicitly and report it as the `agent_registration` check (§4.1, §4.3). Config loading refuses an `orchestrator.agent_id` that breaks the rule, or that is longer than 56 characters, since its `-deliver` id would then break it.
+
 `lithos-loom doctor` verifies the configured `vault_path` exists, `_lithos/` is creatable, and a probe write+read round-trip works. It probes the **Lithos task-graph extension** end to end (creates throwaway probe tasks — an `epic`, a blocker + dependent joined by a `blocks` edge, and a spawned follow-on — asserts `lithos_task_ready` / `lithos_task_blocked` honour the edge — including that a *cancelled* blocker keeps its dependent `blocker_unsatisfiable` — and that `task_type` / `lithos_task_spawn` round-trip; it then probes **gate** semantics (Epic H): a `pr` gate joined to a waiter by a `waits_on_gate` edge must withhold the waiter from `lithos_task_ready`, surface as a `kind="gate"` blocker in `lithos_task_blocked`, and — on `lithos_task_complete` — report and release its waiter; finally cancels the probe tasks). It also reads `lithos_list(path_prefix='projects/')` and warns about TOML `[projects.<slug>]` entries with no corresponding Lithos project-context doc. The same task-graph probe gates `lithos-loom run` (see §4.1).
 
 ---
@@ -529,7 +531,7 @@ Starts the daemon: supervisor + per-domain children. Foregrounded process; SIGIN
 
 **Pidfile (#407 slice 3).** First thing, `run` claims `<work_dir>/supervisor.pid` and holds it for its lifetime; `lithos-loom drain` finds the daemon through it. Ownership is an exclusive `flock` on the file (taken non-blocking; released by the kernel when the process ends, however it ends; never released by an unlink — nothing unlinks the file), so two boots racing the same work dir admit exactly one and there is no stale-eviction step to race: a held lock refuses the boot (exit `1`, before the orphan reap and the boot gate: one daemon per work dir — two route-runners would claim the same tasks); a file nobody holds, whatever it names, is stale and claimed over. The content is the process identity (pid + start time + host boot id), not a bare pid — the fallback for liveness only where the lock is unknowable, and what `drain` signals. A pidfile that cannot be opened or locked at all **refuses the boot** too (exit `1`, with the reason): the lock is the singleton boundary, and without it one daemon per work dir cannot be proven.
 
-**Boot gate (Epic G).** Before starting the supervisor, `run` runs the same task-graph capability probe as `doctor` (a real Lithos round-trip) and **refuses to start** (exit non-zero) if the extension is missing / broken — the runner schedules dependencies via Lithos's server-side ready-queue, so an incompatible server must surface at boot, not mid-PRD. This means the daemon also won't start while Lithos is unreachable or mid-restart (the probe reports `lithos_unreachable`); re-run once Lithos is back. **Orphan reap (#407).** Right after the gate, before any child spawns, `run` removes every run container a previous daemon left behind: each sandbox is started with a `loom.pid=<owner pid>` label, and `docker rm -f` takes the ones whose owner process is gone — the operator's own hand-run `develop converge` / plugin runs are alive processes and are left alone; a container started before the label existed is never touched. Never fails the boot.
+**Boot gate (Epic G).** Before starting the supervisor, `run` registers `orchestrator.agent_id` with Lithos (the `agent_registration` check: a refused id refuses the boot, since every daemon write needs it, §3.2) and runs the same task-graph capability probe as `doctor` (a real Lithos round-trip) and **refuses to start** (exit non-zero) if the extension is missing / broken — the runner schedules dependencies via Lithos's server-side ready-queue, so an incompatible server must surface at boot, not mid-PRD. This means the daemon also won't start while Lithos is unreachable or mid-restart (the probe reports `lithos_unreachable`); re-run once Lithos is back. **Orphan reap (#407).** Right after the gate, before any child spawns, `run` removes every run container a previous daemon left behind: each sandbox is started with a `loom.pid=<owner pid>` label, and `docker rm -f` takes the ones whose owner process is gone — the operator's own hand-run `develop converge` / plugin runs are alive processes and are left alone; a container started before the label existed is never touched. Never fails the boot.
 
 ```
 lithos-loom run [-c config.toml]
@@ -562,7 +564,7 @@ lithos-loom validate-config [-c config.toml] [--dry-run]
 lithos-loom doctor [-c config.toml]
 ```
 
-Probes vault writability, the Lithos task-graph extension (the `task_graph_extension` capability check the boot gate keys off — §4.1), and the Lithos project surface. Each check prints PASS/FAIL with an actionable message. A Lithos check that cannot connect fails as `lithos_unreachable`, naming the underlying error, and doctor still prints its summary (#472). Non-zero exit if any check fails.
+Probes vault writability, registers `orchestrator.agent_id` with Lithos (`agent_registration`; when Lithos refuses it the task-graph probe, which writes, is skipped — §3.2), the Lithos task-graph extension (the `task_graph_extension` capability check the boot gate keys off — §4.1), and the Lithos project surface. Each check prints PASS/FAIL with an actionable message. A Lithos check that cannot connect fails as `lithos_unreachable`, naming the underlying error, and doctor still prints its summary (#472). Non-zero exit if any check fails.
 
 ### 4.4 `lithos-loom config`
 
@@ -1531,7 +1533,7 @@ The vault host (typically a workstation with Obsidian) runs the full daemon — 
 
 There is no inter-host coordination. Each host:
 
-- Registers as `lithos-orchestrator-<host>` via `orchestrator.agent_id`.
+- Registers as `lithos-orchestrator-<host>` via `orchestrator.agent_id` (registered with Lithos before its first write, §3.2).
 - Reads its own TOML config (different `[projects.<slug>]` registry, different routes).
 - Claims tasks competitively via `lithos_task_claim` (Lithos guarantees collision safety).
 
