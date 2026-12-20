@@ -184,8 +184,9 @@ make check       # ruff + ruff format + pyright + pytest
 `make check` is the mandatory pre-merge gate; all four stages must be green. See [`AGENTS.md`](AGENTS.md) for the non-obvious project facts and rules of engagement.
 
 After changing code or models, regenerate the architecture docs (component
-diagram, domain model, metrics, and per-component pages under
-[`docs/generated/`](docs/generated/README.md)):
+diagram, domain model, and per-component pages under
+[`docs/generated/`](docs/generated/README.md); the metrics snapshot is measured
+on demand into the git-ignored `.guardrail/`, never committed):
 
 ```bash
 make diagrams   # = pytest tests/guardrail/ -q; commit the result

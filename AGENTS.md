@@ -7,7 +7,7 @@ Workflow orchestration daemon for [Lithos](https://github.com/agent-lore/lithos)
 ## Commands
 
 - `make check` — `ruff check` + `ruff format --check` + `pyright` + `pytest`. Mandatory before any PR; CI runs the same. (The B008 ignore for `main.py` and `cli/**` is intentional; `_optional_path` is overloaded on purpose.)
-- `make diagrams` — regenerates `docs/generated/` (it is `pytest tests/guardrail/ -q`). `make test` rewrites it too, so commit the result after any test run; the CI job `diagrams` fails on drift.
+- `make diagrams` — regenerates `docs/generated/` (it is `pytest tests/guardrail/ -q`). `make test` rewrites it too, so commit the result after any test run; the CI job `diagrams` fails on drift. The same job measures the PR's base and head and runs the quality review; `make metrics-diff CHECK=1` is the local equivalent. The architecture-metrics snapshot is **not** committed: it is measured on demand (`scripts/measure.py`) and written locally to the git-ignored `.guardrail/`. Never add `metrics.json`/`metrics.md` to `docs/generated/`.
 - `make gate-exec` — executes every Python check-catalog command for real (`tests/test_check_catalog_exec.py`): the real gate path in the sandbox image, against a generated clean fixture (every check must run and pass) and a defective one (every check must block), uv-managed and bare. Host only: needs docker, the `ralph-sandbox` image (`LOOM_GATE_EXEC_IMAGE` overrides) and the network; a few minutes. **Not part of `make check` or CI** — see the gate-definitions rule below.
 - `uv run lithos-loom run` — the daemon runs on the host, not in docker (README explains why). Restart with `lithos-loom drain` first so no in-flight run is killed; a plain SIGTERM is safe but costs the run.
 - Config: `LITHOS_LOOM_ENVIRONMENT=dev` selects `config.dev.toml` from `./` then `$XDG_CONFIG_HOME/lithos-loom/`; `LITHOS_LOOM_CONFIG=/abs/path.toml` beats everything; `.env` in the CWD is loaded.
@@ -58,9 +58,11 @@ thresholds: do not split cohesive code or add forwarding layers just to meet a
 number. Refactor when a clean seam improves clarity, cohesion, or testability.
 
 `[policies]` classifies the accepted budgets; `[review]` holds per-entity thresholds
-and optional new/worsened-code gates. If keeping code together is clearer, record
-a proportionate, bounded `[[exceptions]]` entry with a reason and review reference,
-or explain a threshold adjustment in the same PR. Never automatically raise
-budgets or bypass an invariant. Lower thresholds when that protects useful gains.
-Changed-code gates remain disabled until the first 1.6 baseline is merged.
-See `docs/quality-guide.md` for the migration and evidence contracts.
+and optional gates on new/worsened findings and new cross-component dependencies,
+each judged against the PR base. If keeping code together is clearer, add **one
+file** under `docs/architecture-exceptions/` (metric, target, reason, review, and a
+limit for numeric metrics) in the same PR — one file per exception, so parallel
+PRs never edit the same lines. `[budgets]` holds invariants and ceilings with
+headroom only: never pin a count at today's measured value. Never automatically
+raise budgets or bypass an invariant. Lower thresholds when that protects useful
+gains. See `docs/quality-guide.md` for the migration and evidence contracts.
