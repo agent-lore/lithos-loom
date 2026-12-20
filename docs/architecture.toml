@@ -77,9 +77,10 @@ Foundation  = ["Bus", "Config", "Errors", "LithosClient", "GitHub", "Tasks", "No
 
 # Architecture metric limits, checked by tests/guardrail/test_metrics_budgets.py
 # against freshly measured metrics (`make diagrams` writes .guardrail/metrics.md,
-# which explains each one). CI enforces invariants; review thresholds prompt
-# judgment. For adjustments, follow AGENTS.md's "Metric limits guide architectural
-# judgment" rule and explain the tradeoff alongside the change.
+# which explains each one). Invariant breaches fail CI; review thresholds prompt
+# judgment, and [review] enforce_new blocks a PR that adds a new over-threshold
+# function or module. For adjustments, follow AGENTS.md's "Guardrail policy"
+# section and explain the tradeoff alongside the change.
 #
 # Hold invariants and ceilings with headroom here — never a count pinned at
 # today's value, which every PR that moves it must edit. A new cross-component
@@ -146,7 +147,8 @@ exclude_modules = [
 function_complexity = 10
 function_length = 75
 module_lines = 800
-enforce_new = false
+enforce_new = true        # a NEW over-threshold function/module blocks the PR unless one
+                          # file in docs/architecture-exceptions/ accepts it
 enforce_worsened = false
 enforce_new_edges = false
 
