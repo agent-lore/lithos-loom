@@ -54,7 +54,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from lithos_loom.agent_ids import dispatch_hold_agent
-from lithos_loom.errors import LithosClientError, LithosLoomError
+from lithos_loom.errors import LithosClientError, LithosLoomError, error_text
 from lithos_loom.gates import (
     BRIEF_REVIEW_REASON,
     STORY_GATE_ID_KEY,
@@ -801,10 +801,13 @@ async def gate_delivery(
         for human_gate_id in (gate.gate_id for gate in retirement.superseded):
             try:
                 await client.task_complete(task_id=human_gate_id, agent=agent)
-            except (LithosClientError, OSError) as exc:
+            # ExceptionGroup: a connection lost mid-command must stay a named
+            # problem, not lose the delivery that already landed (#472).
+            except (LithosClientError, OSError, ExceptionGroup) as exc:
                 outcome.problems.append(
                     f"could not complete the needs-human gate {human_gate_id} "
-                    f"({exc}); the story now carries two blockers — complete it "
+                    f"({error_text(exc)}); the story now carries two blockers — "
+                    "complete it "
                     "by hand (the pr gate holds the story, so this will not "
                     "re-dispatch)"
                 )

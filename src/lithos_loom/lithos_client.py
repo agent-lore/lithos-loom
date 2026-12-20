@@ -41,7 +41,7 @@ from lithos_loom.agent_ids import (
     TOOLS_NEEDING_REGISTRATION,
     agent_display_name,
 )
-from lithos_loom.errors import LithosClientError
+from lithos_loom.errors import LithosClientError, LithosUnreachableError, error_text
 from lithos_loom.lithos_types import (
     BlockedTask,
     Blocker,
@@ -392,6 +392,8 @@ class LithosClient:
             with contextlib.suppress(BaseException):
                 await self._keeper_task
             self._keeper_task = None
+            if isinstance(err, Exception):  # cancellation passes through as is
+                raise LithosUnreachableError(error_text(err)) from err
             raise err
         return self
 

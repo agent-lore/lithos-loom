@@ -33,7 +33,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import typer
 
@@ -66,7 +66,7 @@ from lithos_loom.cli._regenerate_done import (
     render_dry_run,
 )
 from lithos_loom.config import LoomConfig, load_config
-from lithos_loom.errors import LithosClientError, LithosLoomError
+from lithos_loom.errors import LithosClientError, LithosLoomError, error_text
 from lithos_loom.lithos_client import LithosClient, NoteSummary, WriteResult
 from lithos_loom.render_project_context import extract_frontmatter
 from lithos_loom.subscriptions._atomic_write import write_file_atomic
@@ -176,10 +176,10 @@ def project_list(
     elif source == _SOURCE_LITHOS:
         try:
             rows = asyncio.run(_rows_from_lithos(cfg))
-        except OSError as exc:
+        except (OSError, ExceptionGroup) as exc:
             typer.echo(
                 f"lithos-loom: could not reach Lithos at "
-                f"{cfg.orchestrator.lithos_url} ({exc}); try --source toml "
+                f"{cfg.orchestrator.lithos_url} ({error_text(exc)}); try --source toml "
                 f"to fall back to the local [projects] table",
                 err=True,
             )
@@ -464,10 +464,10 @@ def project_create(
             err=True,
         )
         sys.exit(1)
-    except OSError as exc:
+    except (OSError, ExceptionGroup) as exc:
         typer.echo(
             f"lithos-loom: could not reach Lithos at "
-            f"{cfg.orchestrator.lithos_url} ({exc})",
+            f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
             err=True,
         )
         sys.exit(1)
@@ -859,10 +859,10 @@ def import_project(
                     )
                 )
                 project_existed = project_id is not None
-            except OSError as exc:
+            except (OSError, ExceptionGroup) as exc:
                 raise ProjectImportError(
                     f"lithos-loom: could not reach Lithos at "
-                    f"{cfg.orchestrator.lithos_url} ({exc})",
+                    f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                     1,
                 ) from exc
             except LithosClientError as exc:
@@ -879,10 +879,10 @@ def import_project(
                     f"mean --tasks-only --slug {resolved_slug}?",
                     1,
                 ) from exc
-            except OSError as exc:
+            except (OSError, ExceptionGroup) as exc:
                 raise ProjectImportError(
                     f"lithos-loom: could not reach Lithos at "
-                    f"{cfg.orchestrator.lithos_url} ({exc})",
+                    f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                     1,
                 ) from exc
             except LithosClientError as exc:
@@ -923,10 +923,10 @@ def import_project(
                     lithos_id_in_frontmatter=lithos_id_in_frontmatter,
                 )
             )
-        except OSError as exc:
+        except (OSError, ExceptionGroup) as exc:
             raise ProjectImportError(
                 f"lithos-loom: could not reach Lithos at "
-                f"{cfg.orchestrator.lithos_url} ({exc})",
+                f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                 1,
             ) from exc
         except LithosClientError as exc:
@@ -965,10 +965,10 @@ def import_project(
                 return AbortedResult(message="aborted; no changes made")
             try:
                 asyncio.run(force_tasks_cleanup(cfg=cfg, existing_tasks=existing_tasks))
-            except OSError as exc:
+            except (OSError, ExceptionGroup) as exc:
                 raise ProjectImportError(
                     f"lithos-loom: could not reach Lithos at "
-                    f"{cfg.orchestrator.lithos_url} ({exc})",
+                    f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                     1,
                 ) from exc
             except LithosClientError as exc:
@@ -995,10 +995,10 @@ def import_project(
                 f"mean --tasks-only --slug {resolved_slug}?",
                 1,
             ) from exc
-        except OSError as exc:
+        except (OSError, ExceptionGroup) as exc:
             raise ProjectImportError(
                 f"lithos-loom: could not reach Lithos at "
-                f"{cfg.orchestrator.lithos_url} ({exc})",
+                f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                 1,
             ) from exc
         except LithosClientError as exc:
@@ -1017,16 +1017,15 @@ def import_project(
         except PartialImportError as exc:
             raise ProjectImportError(
                 f"lithos-loom: partial import — created {exc.n_created}/"
-                f"{exc.n_total} tasks before failure ({exc.underlying}). "
-                f"A [Friction] finding has been posted with the recovery "
-                f"command; re-run with --tasks-only --slug {resolved_slug} "
-                f"--force-tasks to complete.",
+                f"{exc.n_total} tasks before failure "
+                f"({error_text(exc.underlying)}). {exc.finding_note}; re-run with "
+                f"--tasks-only --slug {resolved_slug} --force-tasks to complete.",
                 1,
             ) from exc
-        except OSError as exc:
+        except (OSError, ExceptionGroup) as exc:
             raise ProjectImportError(
                 f"lithos-loom: could not reach Lithos at "
-                f"{cfg.orchestrator.lithos_url} ({exc})",
+                f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
                 1,
             ) from exc
         except LithosClientError as exc:
@@ -1353,10 +1352,10 @@ def project_regenerate_done(
 
     try:
         lines = asyncio.run(collect_resolved_lines(cfg=cfg, slug=slug))
-    except OSError as exc:
+    except (OSError, ExceptionGroup) as exc:
         typer.echo(
             f"lithos-loom: could not reach Lithos at "
-            f"{cfg.orchestrator.lithos_url} ({exc})",
+            f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
             err=True,
         )
         sys.exit(1)
@@ -1641,7 +1640,9 @@ def project_migrate_github_tags(
 
     try:
         items = asyncio.run(migrate_github_tags(cfg=cfg, dry_run=dry_run))
-    except (OSError, LithosClientError) as exc:
+    except (OSError, ExceptionGroup) as exc:
+        _exit_unreachable(cfg, exc)
+    except LithosClientError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(1)
 
@@ -1699,7 +1700,19 @@ def _run_github_metadata_mutation(
     except GithubMetadataError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(2)
-    except (OSError, LithosClientError) as exc:
+    except (OSError, ExceptionGroup) as exc:
+        _exit_unreachable(cfg, exc)
+    except LithosClientError as exc:
         typer.echo(f"lithos-loom: {exc}", err=True)
         sys.exit(1)
     typer.echo(success_message(result))
+
+
+def _exit_unreachable(cfg: LoomConfig, exc: BaseException) -> NoReturn:
+    """Report a Lithos that could not be reached, naming the cause, and exit 1."""
+    typer.echo(
+        f"lithos-loom: could not reach Lithos at "
+        f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
+        err=True,
+    )
+    sys.exit(1)

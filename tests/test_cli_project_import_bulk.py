@@ -126,6 +126,7 @@ def _stub_client(
     task_create_ids: list[str] | None = None,
     task_create_side_effect: BaseException | None = None,
     task_create_fail_after: int | None = None,
+    task_create_fail_with: BaseException | None = None,
     note_for_lithos_id: Note | None = None,
     all_project_summaries: list[NoteSummary] | None = None,
 ) -> Any:
@@ -143,7 +144,8 @@ def _stub_client(
     * ``task_create_side_effect`` — exception to raise on EVERY
       ``task_create`` call (use for "Lithos completely down" scenarios).
     * ``task_create_fail_after`` — succeed for this many calls then
-      raise ``LithosClientError`` (use for mid-batch failure scenarios).
+      raise ``LithosClientError``, or ``task_create_fail_with`` when given
+      (use for mid-batch failure scenarios).
     * ``note_for_lithos_id`` — what ``note_read(id=...)`` returns when
       verifying frontmatter ``lithos_id`` in tasks-only mode.
     * ``all_project_summaries`` — what ``note_list(path_prefix="projects/")``
@@ -207,7 +209,9 @@ def _stub_client(
             task_create_fail_after is not None
             and create_count["n"] > task_create_fail_after
         ):
-            raise LithosClientError("network", "simulated mid-batch failure")
+            raise task_create_fail_with or LithosClientError(
+                "network", "simulated mid-batch failure"
+            )
         if create_count["n"] - 1 >= len(create_ids):
             raise LithosClientError("setup", "ran out of stubbed task ids")
         return create_ids[create_count["n"] - 1]
@@ -924,8 +928,70 @@ def test_mid_batch_failure_zero_tasks_logs_warning_only(tmp_path: Path) -> None:
             project_app, ["import", str(source), "-c", str(cfg_path)]
         )
     assert result.exit_code == 1
-    # NO finding posted (no task to attach to)
+    # NO finding posted (no task to attach to), and the output does not claim one
     client.finding_post.assert_not_called()
+    assert "has been posted" not in result.output
+    assert "No task was created to attach a [Friction] finding to" in result.output
+    assert "--tasks-only --slug" in result.output
+
+
+# ── 17c. A Lithos outage mid-batch keeps the partial-failure path (#472) ──
+
+
+def _outage() -> ExceptionGroup:
+    return ExceptionGroup(
+        "unhandled errors in a TaskGroup",
+        [ConnectionError("All connection attempts failed")],
+    )
+
+
+def test_mid_batch_transport_failure_keeps_the_recovery_path(tmp_path: Path) -> None:
+    """A connection lost between task creates arrives as anyio's group; it must
+    still report N/M, post the recovery finding and print the recovery command."""
+    cfg_path = _write_config(tmp_path)
+    source = tmp_path / "pair.md"
+    source.write_text("- [ ] First\n- [ ] Second\n", encoding="utf-8")
+    client = _stub_client(task_create_fail_after=1, task_create_fail_with=_outage())
+    with _patched_client(client):
+        result = CliRunner().invoke(
+            project_app, ["import", str(source), "-c", str(cfg_path)]
+        )
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert "created 1/2 tasks" in result.output
+    assert "All connection attempts failed" in result.output
+    assert "TaskGroup" not in result.output
+    assert "--tasks-only --slug pair --force-tasks" in result.output
+    assert "A [Friction] finding on task task-1 records the recovery command" in (
+        result.output
+    )
+    summary = client.finding_post.await_args.kwargs["summary"]
+    assert "tasks_created=1/2" in summary
+    assert "error=All connection attempts failed" in summary
+    assert "--force-tasks" in summary
+
+
+def test_mid_batch_failure_says_when_the_finding_could_not_be_posted(
+    tmp_path: Path,
+) -> None:
+    cfg_path = _write_config(tmp_path)
+    source = tmp_path / "pair.md"
+    source.write_text("- [ ] First\n- [ ] Second\n", encoding="utf-8")
+    client = _stub_client(task_create_fail_after=1, task_create_fail_with=_outage())
+    client.finding_post.side_effect = _outage()
+    with _patched_client(client):
+        result = CliRunner().invoke(
+            project_app, ["import", str(source), "-c", str(cfg_path)]
+        )
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert "created 1/2 tasks" in result.output
+    assert "has been posted" not in result.output
+    assert "records the recovery command" not in result.output
+    assert "The [Friction] finding could not be posted" in result.output
+    assert "--tasks-only --slug pair --force-tasks" in result.output
 
 
 # ── 18. D75 prefix-strip ──────────────────────────────────────────────

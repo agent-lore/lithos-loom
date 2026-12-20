@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from lithos_loom.config import LoomConfig
-from lithos_loom.errors import LithosClientError
+from lithos_loom.errors import LithosClientError, error_text
 from lithos_loom.lithos_client import LithosClient, NoteClient, Task, TaskClient
 from lithos_loom.task_graph import TASK, TaskCreatePlan
 from lithos_loom.task_line_parser import ParsedTaskLine, ValidationError
@@ -84,18 +84,46 @@ class TasksOnlyPreflightError(ProjectImportError):
 class PartialImportError(Exception):
     """Raised by :func:`create_tasks` on mid-batch failure (E1).
 
-    The friction finding (when one was posted) is already in Lithos by
-    the time this is raised; the CLI just needs to surface a recovery
-    message and exit non-zero.
+    The friction finding, when one was posted, is already in Lithos by the
+    time this is raised: ``finding_task_id`` names the task it is on. It is
+    ``None`` when no task was created to attach it to, or when posting it
+    failed too (``finding_error``). The CLI surfaces the recovery command
+    either way and exits non-zero.
     """
 
-    def __init__(self, n_created: int, n_total: int, underlying: BaseException) -> None:
+    def __init__(
+        self,
+        n_created: int,
+        n_total: int,
+        underlying: BaseException,
+        *,
+        finding_task_id: str | None = None,
+        finding_error: BaseException | None = None,
+    ) -> None:
         super().__init__(
-            f"created {n_created}/{n_total} tasks before failure: {underlying}"
+            f"created {n_created}/{n_total} tasks before failure: "
+            f"{error_text(underlying)}"
         )
         self.n_created = n_created
         self.n_total = n_total
         self.underlying = underlying
+        self.finding_task_id = finding_task_id
+        self.finding_error = finding_error
+
+    @property
+    def finding_note(self) -> str:
+        """Where the recovery finding is, or why there is none."""
+        if self.finding_task_id is not None:
+            return (
+                f"A [Friction] finding on task {self.finding_task_id} "
+                "records the recovery command"
+            )
+        if self.finding_error is not None:
+            return (
+                "The [Friction] finding could not be posted "
+                f"({error_text(self.finding_error)})"
+            )
+        return "No task was created to attach a [Friction] finding to"
 
 
 # ── E7: mutually-exclusive flag validation ──────────────────────────────
@@ -512,6 +540,8 @@ async def create_tasks(
     line_to_id: dict[int, str] = {}
     first_created: str | None = None
     failure: BaseException | None = None
+    finding_task_id: str | None = None
+    finding_error: BaseException | None = None
     n_total = len(plans)
     project_tag = f"project/{slug}"
 
@@ -550,7 +580,9 @@ async def create_tasks(
                     parent_task_id=parent_task_id,
                     depends_on=depends_on or None,
                 )
-            except (OSError, LithosClientError) as exc:
+            # ExceptionGroup: a connection lost mid-batch arrives as anyio's
+            # group, and it must keep this partial-failure path (#472).
+            except (OSError, ExceptionGroup, LithosClientError) as exc:
                 failure = exc
                 break
 
@@ -566,26 +598,33 @@ async def create_tasks(
             )
             summary = (
                 f"[Friction] bulk-import partial-failure: project={slug} "
-                f"tasks_created={n_created}/{n_total} error={failure}; "
+                f"tasks_created={n_created}/{n_total} error={error_text(failure)}; "
                 f"recovery: {recovery}"
             )
             if first_created is not None:
                 try:
                     await client.finding_post(task_id=first_created, summary=summary)
-                except (OSError, LithosClientError) as finding_exc:
+                except (OSError, ExceptionGroup, LithosClientError) as finding_exc:
                     # Don't mask the original failure
+                    finding_error = finding_exc
                     _LOG.warning(
                         "create_tasks: failed to post recovery finding (%s); "
                         "original error: %s",
-                        finding_exc,
-                        failure,
+                        error_text(finding_exc),
+                        error_text(failure),
                     )
+                else:
+                    finding_task_id = first_created
             else:
                 # E1 fallback: no task to attach to
                 _LOG.warning("%s", summary)
 
     if failure is not None:
         raise PartialImportError(
-            n_created=len(line_to_id), n_total=n_total, underlying=failure
+            n_created=len(line_to_id),
+            n_total=n_total,
+            underlying=failure,
+            finding_task_id=finding_task_id,
+            finding_error=finding_error,
         )
     return len(line_to_id)

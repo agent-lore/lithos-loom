@@ -1384,12 +1384,29 @@ def test_a_stale_lock_is_taken_over(
     assert not (run_dir / cli.LOCK_FILE).exists()  # released on the way out
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(
+            LithosClientError("server_error", "the story read failed"), id="refused"
+        ),
+        # a connection lost mid-command arrives as anyio's group (#472)
+        pytest.param(
+            ExceptionGroup(
+                "unhandled errors in a TaskGroup",
+                [ConnectionError("All connection attempts failed")],
+            ),
+            id="outage",
+        ),
+    ],
+)
 def test_a_landed_finding_is_recorded_even_if_the_gate_read_fails(
     host,
     run_dir: Path,
     worktree: Path,
     lithos: FakeLithosClient,
     monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
 ) -> None:
     """correctness/f-010: the finding posted, then `--complete-gate`'s story
     read raised. Losing that answer would have the next run post it twice."""
@@ -1399,7 +1416,7 @@ def test_a_landed_finding_is_recorded_even_if_the_gate_read_fails(
 
     async def flaky(client, story_id, **kwargs):
         if failing[0]:
-            raise LithosClientError("server_error", "the story read failed")
+            raise failure
         return await real(client, story_id, **kwargs)
 
     monkeypatch.setattr(cli, "read_story", flaky)

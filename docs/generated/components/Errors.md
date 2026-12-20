@@ -11,18 +11,19 @@ Shared exception hierarchy (LithosLoomError and friends).
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
-| `lithos_loom.errors` | XS | 7 | 0 |
+| `lithos_loom.errors` | XS | 7 | 1 |
 
 ## Public API
 
 ### `lithos_loom.errors`
 - class `LithosLoomError` — Base class for all lithos-loom exceptions.
 - class `ConfigError` — Raised when configuration is missing or invalid.
-- class `LithosUnreachableError` — Raised when the configured Lithos server cannot be reached.
+- class `LithosUnreachableError` — Raised by ``LithosClient.__aenter__`` when it cannot open a session.
 - class `ProjectNotRegisteredError` — Raised when a task's ``metadata.project`` does not match any project entry.
 - class `PluginContractError` — Raised when a plugin's ``result.json`` violates the schema (US-3).
 - class `ClaimError` — Raised when a Lithos task claim attempt fails.
 - class `LithosClientError` — Raised when a Lithos MCP tool returns a ``{status: "error", ...}`` envelope.
+- def `error_text` — ``exc``'s message or, for an exception group, its leaves' messages joined with ``"; "``: anyio's group says only "unhandled errors in a TaskGroup". An empty message falls back to the class name.
 
 ## Dependencies
 

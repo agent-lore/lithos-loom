@@ -261,21 +261,23 @@ The prompt always shows both counts so you know exactly what's being destroyed v
 
 ## Partial-failure recovery (E1)
 
-If Lithos fails mid-batch (e.g. network blip after N of M tasks are created), the import:
+If Lithos fails mid-batch (an error from Lithos, or the connection lost after N of M tasks are created), the import:
 
 1. Stops creating tasks.
-2. Posts a `[Friction]` finding attached to the **first** successfully-created task. Summary includes the recovery command, project slug, and `N/M` count.
-3. Exits non-zero with an operator-facing message that surfaces the recovery command.
+2. Posts a `[Friction]` finding attached to the **first** successfully-created task. Summary includes the recovery command, project slug, `N/M` count and the error's cause.
+3. Exits non-zero with an operator-facing message that surfaces the recovery command and says whether the finding was posted.
 
 ```
-lithos-loom: partial import — created 4/10 tasks before failure (LithosClientError: network ...).
-A [Friction] finding has been posted with the recovery command; re-run with
+lithos-loom: partial import — created 4/10 tasks before failure (All connection attempts failed).
+A [Friction] finding on task <id> records the recovery command; re-run with
 --tasks-only --slug X --force-tasks to complete.
 ```
 
+When the finding cannot be posted either (Lithos is still down), the message says `The [Friction] finding could not be posted (<cause>)` instead, and the recovery command is printed all the same.
+
 The recovery command uses existing flag composition — `--tasks-only --slug X --force-tasks` will cancel the partial set and re-import fresh, no new mechanics needed.
 
-If zero tasks were created before the failure (failure happened during doc-create or the very first task_create), the breadcrumb is logged as a `[Friction]` WARNING instead — no task exists to attach the finding to.
+If zero tasks were created before the failure (failure happened during doc-create or the very first task_create), the breadcrumb is logged as a `[Friction]` WARNING instead — no task exists to attach the finding to. The message then says `No task was created to attach a [Friction] finding to`.
 
 ---
 
