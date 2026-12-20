@@ -43,9 +43,10 @@ def _where(address: Any) -> str:
 
 
 @pytest.fixture(autouse=True)
-def block_real_network(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[None]:
+def block_real_network(request: pytest.FixtureRequest) -> Iterator[None]:
+    """The guard. It patches through its own ``MonkeyPatch``, not the test's
+    ``monkeypatch`` fixture, so a test that calls ``monkeypatch.undo()`` cannot
+    take the guard down with its own patches."""
     if request.node.get_closest_marker(LIVE_NETWORK_MARKER) is not None:
         yield
         return
@@ -59,9 +60,9 @@ def block_real_network(
         )
 
     def connect(sock: socket.socket, address: Any) -> None:
-        if sock.family not in _TCP_FAMILIES:
-            return _real_connect(sock, address)
-        refuse(_where(address))
+        if sock.family in _TCP_FAMILIES:
+            refuse(_where(address))
+        _real_connect(sock, address)
 
     def connect_ex(sock: socket.socket, address: Any) -> int:
         if sock.family not in _TCP_FAMILIES:
@@ -69,9 +70,10 @@ def block_real_network(
         blocked.append(_where(address))
         return errno.ECONNREFUSED
 
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
-    yield
+    with pytest.MonkeyPatch.context() as guard:
+        guard.setattr(socket.socket, "connect", connect)
+        guard.setattr(socket.socket, "connect_ex", connect_ex)
+        yield
     if blocked:
         pytest.fail(
             "this test opened a real network connection to "

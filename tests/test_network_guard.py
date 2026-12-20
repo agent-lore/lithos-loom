@@ -22,6 +22,7 @@ from textwrap import dedent
 _REPO = Path(__file__).resolve().parents[1]
 
 _INNER_TESTS = """
+import _socket
 import socket
 
 import httpx
@@ -45,11 +46,17 @@ def test_raw_socket():
         socket.create_connection(("127.0.0.1", 3))
 
 
+def test_undoing_the_tests_own_patches_keeps_the_guard(monkeypatch):
+    monkeypatch.setenv("UNRELATED", "1")
+    monkeypatch.undo()
+    with pytest.raises(OSError, match="blocked a real network connection"):
+        socket.create_connection(("127.0.0.1", 4))
+
+
 @pytest.mark.live_network
 def test_live_network_marker_opts_out():
-    with pytest.raises(httpx.ConnectError) as exc:
-        httpx.get("http://127.0.0.1:1/live")
-    assert "blocked a real network connection" not in str(exc.value)
+    assert socket.socket.connect is _socket.socket.connect
+    assert socket.socket.connect_ex is _socket.socket.connect_ex
 
 
 def test_mock_transport_is_not_blocked():
@@ -80,7 +87,9 @@ def _run_inner_suite(tmp_path: Path) -> subprocess.CompletedProcess[str]:
         "from tests.support.network_guard import block_real_network  # noqa: F401\n"
     )
     (tmp_path / "test_inner.py").write_text(_INNER_TESTS)
-    env = {**os.environ, "PYTHONPATH": str(_REPO)}
+    # A proxy would turn the probes' addresses into the proxy's own.
+    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()}
+    env["PYTHONPATH"] = str(_REPO)
     return subprocess.run(
         [
             sys.executable,
@@ -108,10 +117,15 @@ def test_the_guard_fails_real_connections_and_spares_marked_and_mocked_ones(
     result = _run_inner_suite(tmp_path)
     out = result.stdout + result.stderr
 
-    assert "6 passed, 3 errors" in out, out
-    for where in ("127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3"):
+    assert "7 passed, 4 errors" in out, out
+    for where in ("127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3", "127.0.0.1:4"):
         assert f"real network connection to {where}" in out, out
-    for name in ("test_sync_request", "test_async_request", "test_raw_socket"):
+    for name in (
+        "test_sync_request",
+        "test_async_request",
+        "test_raw_socket",
+        "test_undoing_the_tests_own_patches_keeps_the_guard",
+    ):
         assert f"ERROR at teardown of {name}" in out, out
     summary = out.split("short test summary")[-1]
     for name in (
