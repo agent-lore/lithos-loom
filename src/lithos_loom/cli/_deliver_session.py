@@ -27,7 +27,7 @@ from lithos_loom.cli._deliver_lithos import (
     mark_delivery_finding,
     read_story,
 )
-from lithos_loom.errors import LithosClientError
+from lithos_loom.errors import LithosClientError, error_text
 from lithos_loom.lithos_client import LithosClient
 
 __all__ = [
@@ -48,11 +48,10 @@ def run_lithos(coro: Any) -> Any:
     try:
         return asyncio.run(coro)
     except (LithosClientError, OSError, ExceptionGroup) as exc:
-        # LithosClient.__aenter__ surfaces a connect failure as a plain OSError
-        # or, inside a task group, an ExceptionGroup wrapping it (the `gates`
-        # command's rationale). ExceptionGroup, not BaseExceptionGroup, so
-        # KeyboardInterrupt / SystemExit still propagate.
-        raise DeliverRefused(f"Lithos call failed: {exc}") from exc
+        # A failed connect is LithosUnreachableError (an OSError); a transport
+        # failure mid-call can still be anyio's ExceptionGroup. ExceptionGroup,
+        # not BaseExceptionGroup, so KeyboardInterrupt / SystemExit propagate.
+        raise DeliverRefused(f"Lithos call failed: {error_text(exc)}") from exc
 
 
 async def _read_story_coro(url: str, agent: str, story_id: str) -> StoryState:

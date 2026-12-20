@@ -48,7 +48,7 @@ from typing import Protocol
 from uuid import uuid4
 
 from lithos_loom.config import LoomConfig
-from lithos_loom.errors import LithosClientError
+from lithos_loom.errors import LithosClientError, error_text
 from lithos_loom.lithos_client import Blocker, NoteSummary, TaskClient
 
 _PROJECTS_PATH_PREFIX = "projects/"
@@ -211,29 +211,20 @@ async def run_with_lithos_client[C](
     ``task_graph_extension`` on a reachable but incompatible server, are
     theirs to report.
 
-    ``LithosClient.__aenter__`` surfaces a transport failure as whatever the
-    MCP/anyio connect raised — a plain ``OSError`` or, when it happens inside a
-    task group, an ``ExceptionGroup`` wrapping (e.g.) ``httpx.ConnectError`` —
-    so the catch spans both, plus ``LithosClientError``. We catch
-    ``ExceptionGroup`` (all-``Exception`` leaves) rather than the wider
-    ``BaseExceptionGroup`` so a group carrying ``KeyboardInterrupt`` /
-    ``SystemExit`` / bare ``CancelledError`` still propagates.
+    A failed connect is ``LithosUnreachableError`` (an ``OSError``); a
+    transport failure mid-call can still be anyio's ``ExceptionGroup``, so the
+    catch spans both, plus ``LithosClientError``. ``ExceptionGroup``
+    (all-``Exception`` leaves) rather than the wider ``BaseExceptionGroup``,
+    so a group carrying ``KeyboardInterrupt`` / ``SystemExit`` / bare
+    ``CancelledError`` still propagates.
     """
     url = cfg.orchestrator.lithos_url
     try:
         async with open_client(url, agent_id=cfg.orchestrator.agent_id) as client:
             return await checks(client)
     except (LithosClientError, OSError, ExceptionGroup) as exc:
-        message = f"could not reach Lithos at {url}: {_error_text(exc)}"
+        message = f"could not reach Lithos at {url}: {error_text(exc)}"
         return [CheckResult(LITHOS_UNREACHABLE_CHECK, False, message)]
-
-
-def _error_text(exc: BaseException) -> str:
-    """``exc``'s message or, for an exception group, its leaves' messages:
-    anyio's group says only "unhandled errors in a TaskGroup"."""
-    if isinstance(exc, BaseExceptionGroup):
-        return "; ".join(_error_text(leaf) for leaf in exc.exceptions)
-    return str(exc) or type(exc).__name__
 
 
 def format_results(results: list[CheckResult]) -> list[str]:

@@ -4386,3 +4386,19 @@ def test_a_delivery_never_retires_a_brief_review_gate() -> None:
 
     assert plan.superseded == ()
     assert any("g-brief" in kept and "brief-review" in kept for kept in plan.retained)
+
+
+def test_run_lithos_names_the_cause_of_a_failed_lithos_call() -> None:
+    """#472: a transport failure raised mid-call as anyio's group reads as
+    its cause, not "unhandled errors in a TaskGroup"."""
+
+    async def failing_call() -> None:
+        raise ExceptionGroup(
+            "unhandled errors in a TaskGroup",
+            [ConnectionError("All connection attempts failed")],
+        )
+
+    with pytest.raises(cli_lithos.DeliverRefused) as exc:
+        cli_session.run_lithos(failing_call())
+
+    assert str(exc.value) == "Lithos call failed: All connection attempts failed"

@@ -56,7 +56,7 @@ from lithos_loom.doctor import (
     run_vault_checks,
     run_with_lithos_client,
 )
-from lithos_loom.errors import LithosClientError, LithosLoomError
+from lithos_loom.errors import LithosClientError, LithosLoomError, error_text
 from lithos_loom.lithos_client import BlockedTask, Blocker, LithosClient, Task
 from lithos_loom.runner import orphans, pidfile
 from lithos_loom.subscriptions import (
@@ -460,14 +460,13 @@ def _listing_or_exit[T](cfg: LoomConfig, what: str, coro: Coroutine[Any, Any, T]
     try:
         return asyncio.run(coro)
     except (OSError, ExceptionGroup) as exc:
-        # LithosClient.__aenter__ surfaces a connect failure as a plain OSError
-        # or, when it happens inside a task group, an ExceptionGroup wrapping
-        # (e.g.) httpx.ConnectError — same rationale as doctor.run_with_lithos_client.
-        # ExceptionGroup (not BaseExceptionGroup) so KeyboardInterrupt / SystemExit
-        # / bare CancelledError still propagate.
+        # A failed connect is LithosUnreachableError (an OSError); a transport
+        # failure mid-call can still be anyio's ExceptionGroup. ExceptionGroup
+        # (not BaseExceptionGroup) so KeyboardInterrupt / SystemExit / bare
+        # CancelledError still propagate.
         typer.echo(
             f"lithos-loom: could not reach Lithos at "
-            f"{cfg.orchestrator.lithos_url} ({exc}); "
+            f"{cfg.orchestrator.lithos_url} ({error_text(exc)}); "
             "run `lithos-loom doctor` to diagnose connectivity",
             err=True,
         )
@@ -526,10 +525,10 @@ def _run_dry_run(cfg: LoomConfig) -> int:
     """Execute the dry-run simulation and return a CLI exit code."""
     try:
         return asyncio.run(_dry_run_async(cfg))
-    except OSError as exc:
+    except (OSError, ExceptionGroup) as exc:
         typer.echo(
             f"lithos-loom: could not reach Lithos at "
-            f"{cfg.orchestrator.lithos_url} ({exc}); "
+            f"{cfg.orchestrator.lithos_url} ({error_text(exc)}); "
             "run `lithos-loom doctor` to diagnose connectivity",
             err=True,
         )

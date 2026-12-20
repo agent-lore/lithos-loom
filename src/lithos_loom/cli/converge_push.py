@@ -80,7 +80,7 @@ from lithos_loom.cli._converge_push_facts import (
 from lithos_loom.cli._deliver_facts import sanitize_for_terminal
 from lithos_loom.cli._deliver_lithos import read_story
 from lithos_loom.config import load_config
-from lithos_loom.errors import LithosClientError, LithosLoomError
+from lithos_loom.errors import LithosClientError, LithosLoomError, error_text
 from lithos_loom.lithos_client import LithosClient
 from lithos_loom.plugins.story_develop import run_outcome
 from lithos_loom.plugins.story_develop.external_record import read_external_intake
@@ -726,7 +726,7 @@ def _post_epilogue(
     except (LithosClientError, LithosLoomError, OSError, ExceptionGroup) as exc:
         # LithosLoomError covers the story read's own refusal (a story that is
         # gone). Nothing here may turn a landed push into a crash.
-        return [*notes, f"Lithos: {exc}; the finding was not posted"]
+        return [*notes, f"Lithos: {error_text(exc)}; the finding was not posted"]
     if posted or gate_id:
         with contextlib.suppress(OSError):
             run_outcome.record_converge_push(

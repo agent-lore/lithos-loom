@@ -639,10 +639,9 @@ def gate_delivered_prs(cfg: Any, task_ids: Sequence[str]) -> dict[str, GateDeliv
     try:
         return asyncio.run(_read())
     except (LithosClientError, OSError, ExceptionGroup) as exc:
-        # `LithosClient.__aenter__` surfaces a connect failure as a plain
-        # OSError, or as an ExceptionGroup wrapping one inside a task group
-        # (the `gates` command's rationale). ExceptionGroup, not
-        # BaseExceptionGroup, so KeyboardInterrupt / SystemExit propagate.
+        # A failed connect is LithosUnreachableError (an OSError); a transport
+        # failure mid-call can still be anyio's ExceptionGroup. ExceptionGroup,
+        # not BaseExceptionGroup, so KeyboardInterrupt / SystemExit propagate.
         logger.debug("develop: could not read delivery gates from Lithos: %s", exc)
         return {}
 

@@ -20,7 +20,7 @@ from typing import Any
 import typer
 
 from lithos_loom.config import LoomConfig, load_config
-from lithos_loom.errors import LithosLoomError
+from lithos_loom.errors import LithosLoomError, error_text
 from lithos_loom.lithos_client import LithosClient, Task
 from lithos_loom.render import render_line, validated_priority
 from lithos_loom.task_line import PRIORITY_EMOJI
@@ -187,10 +187,10 @@ def task_create(
     except LithosLoomError as exc:
         typer.echo(f"lithos-loom: task_create failed: {exc}", err=True)
         sys.exit(1)
-    except OSError as exc:
+    except (OSError, ExceptionGroup) as exc:
         typer.echo(
             f"lithos-loom: could not reach Lithos at "
-            f"{cfg.orchestrator.lithos_url} ({exc})",
+            f"{cfg.orchestrator.lithos_url} ({error_text(exc)})",
             err=True,
         )
         sys.exit(1)
