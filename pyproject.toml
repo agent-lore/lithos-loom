@@ -208,6 +208,9 @@ forbidden_modules = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "live_network: may open real network connections; exempt from tests/support/network_guard.py (#474)",
+]
 
 [tool.coverage.run]
 # Measure the package, not the tests; the `thorough` coverage check runs

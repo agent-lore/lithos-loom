@@ -1608,6 +1608,8 @@ def test_daemon_records_delivery_failure_when_deliver_raises(
         main_mod, "load_review_profile_policy", lambda: (None, "halt", ())
     )
     monkeypatch.setattr(main_mod, "post_results", lambda *a, **k: True)
+    # No real Lithos: the default --lithos-url is the host's prod server (#474).
+    monkeypatch.setattr(main_mod, "post_frictions", lambda *a, **k: None)
     monkeypatch.setattr(
         main_mod, "develop", lambda config, **kw: _result("approved", tmp_path)
     )
@@ -2064,6 +2066,8 @@ def test_daemon_records_delivery_deadline_before_delivering(
         main_mod, "load_review_profile_policy", lambda: (None, "halt", ())
     )
     monkeypatch.setattr(main_mod, "post_results", lambda *a, **k: True)
+    # No real Lithos: the default --lithos-url is the host's prod server (#474).
+    monkeypatch.setattr(main_mod, "post_frictions", lambda *a, **k: None)
     monkeypatch.setattr(
         main_mod, "develop", lambda config, **kw: _result("approved", tmp_path)
     )
@@ -2666,6 +2670,8 @@ def test_daemon_copilot_review_metadata_beats_route_flag(
         main_mod, "load_review_profile_policy", lambda: (None, "halt", ())
     )
     monkeypatch.setattr(main_mod, "post_results", lambda *a, **k: True)
+    # No real Lithos: the default --lithos-url is the host's prod server (#474).
+    monkeypatch.setattr(main_mod, "post_frictions", lambda *a, **k: None)
     monkeypatch.setattr(
         main_mod, "develop", lambda config, **kw: _result("approved", tmp_path)
     )

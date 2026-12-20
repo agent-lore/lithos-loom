@@ -8,6 +8,9 @@ from textwrap import dedent
 
 import pytest
 
+# Every test runs under the network guard (#474); see its module docstring.
+from tests.support.network_guard import block_real_network  # noqa: F401
+
 
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
