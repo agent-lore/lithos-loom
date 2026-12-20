@@ -70,7 +70,9 @@ TOOLS_NOT_NEEDING_REGISTRATION: Final = frozenset(
         "lithos_task_status",
     }
 )
-"""The reads, which Lithos answers whoever asks, and the registration itself."""
+"""The reads, which Lithos answers whoever asks, and the registration itself,
+which must stay here: LithosClient registers through the same call path, so
+counting it as a write would have registration wait on itself."""
 
 AGENT_ID_MAX_LENGTH: Final = 64
 # Lithos's own rule (lithos ``agent_registry._AGENT_ID_RE``): kebab-case,

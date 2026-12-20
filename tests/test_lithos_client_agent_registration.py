@@ -41,6 +41,12 @@ _REGISTER = "lithos_agent_register"
 _REGISTERED = {"success": True, "created": False, "warnings": []}
 _AGENT = "lithos-loom-samsara"
 
+# Checked at import, so the run stops at collection: the client registers
+# through ``_invoke``, so a registration counted as a write would wait on its
+# own lock, and every test that writes would hang instead of failing.
+if _REGISTER in TOOLS_NEEDING_REGISTRATION:
+    raise AssertionError(f"{_REGISTER} must not need registration itself")
+
 
 def _content(data: dict[str, Any]) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(data))])
