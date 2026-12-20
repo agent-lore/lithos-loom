@@ -408,7 +408,12 @@ class LithosClient:
             "lithos_agent_register",
             {"id": agent_id, "name": agent_display_name(agent_id), "type": AGENT_TYPE},
         )
-        warnings = payload.get("warnings") if isinstance(payload, dict) else None
+        if not isinstance(payload, dict) or payload.get("success") is False:
+            raise LithosClientError(
+                "agent_register_failed",
+                f"lithos_agent_register did not register {agent_id!r}: {payload!r}",
+            )
+        warnings = payload.get("warnings")
         for warning in warnings if isinstance(warnings, list) else ():
             logger.warning(
                 "Lithos registered agent %s with a warning: %s", agent_id, warning

@@ -13,6 +13,7 @@ module-level and must not leak between tests.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -52,13 +53,16 @@ def _client(url: str, agent_id: str | None, session: AsyncMock) -> LithosClient:
     """A client whose connect installs ``session`` and records teardown."""
     client = LithosClient(url, agent_id=agent_id)
     session_ctx = AsyncMock()
+    keeper_tasks: list[asyncio.Task[Any] | None] = []
 
     async def fake_establish() -> None:
+        keeper_tasks.append(asyncio.current_task())
         client._session_ctx = session_ctx
         client._session = session
 
     client._establish = fake_establish  # type: ignore[method-assign]
     client.session_ctx_for_test = session_ctx  # type: ignore[attr-defined]
+    client.keeper_tasks_for_test = keeper_tasks  # type: ignore[attr-defined]
     return client
 
 
@@ -160,10 +164,32 @@ async def test_a_refused_registration_fails_the_connect_and_closes_the_session()
 
     assert exc.value.code == "agent_id_case_mismatch"
     assert any("lithos-loom-samsara" in note for note in exc.value.__notes__)
-    assert client._keeper_task is None
+    (keeper,) = client.keeper_tasks_for_test  # type: ignore[attr-defined]
+    assert keeper is not None and keeper.done()
     client.session_ctx_for_test.__aexit__.assert_awaited_once()  # type: ignore[attr-defined]
 
     # Not remembered as registered: the next connect tries again.
+    retry = _session({"lithos_agent_register": _REGISTERED})
+    async with _client(url, "lithos-loom-samsara", retry):
+        pass
+    assert _tools_called(retry) == ["lithos_agent_register"]
+
+
+async def test_a_registration_lithos_reports_unsuccessful_fails_the_connect() -> None:
+    """Lithos answers with the error envelope today; a ``success: false``
+    answer must not be remembered as a registration either."""
+    url = _fresh_url()
+    session = _session(
+        {"lithos_agent_register": {"success": False, "created": False, "warnings": []}}
+    )
+    client = _client(url, "lithos-loom-samsara", session)
+
+    with pytest.raises(LithosClientError) as exc:
+        await client.__aenter__()
+
+    assert exc.value.code == "agent_register_failed"
+    (keeper,) = client.keeper_tasks_for_test  # type: ignore[attr-defined]
+    assert keeper is not None and keeper.done()
     retry = _session({"lithos_agent_register": _REGISTERED})
     async with _client(url, "lithos-loom-samsara", retry):
         pass
