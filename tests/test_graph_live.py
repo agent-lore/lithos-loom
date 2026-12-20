@@ -26,9 +26,12 @@ from lithos_loom.lithos_client import LithosClient
 _LIVE_URL = os.environ.get("LITHOS_URL")
 _AGENT = os.environ.get("LITHOS_AGENT_ID", "lithos-loom-graph-live-test")
 
-pytestmark = pytest.mark.skipif(
-    _LIVE_URL is None, reason="requires a live Lithos (set LITHOS_URL)"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        _LIVE_URL is None, reason="requires a live Lithos (set LITHOS_URL)"
+    ),
+    pytest.mark.live_network,
+]
 
 
 def _project() -> str:
