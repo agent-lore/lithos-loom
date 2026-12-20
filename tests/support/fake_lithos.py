@@ -67,6 +67,7 @@ _MUTATING = frozenset(
         "note_write",
         "note_delete",
         "finding_post",
+        "ensure_registered",
     }
 )
 
@@ -269,6 +270,11 @@ class FakeLithosClient:
 
     async def __aexit__(self, *exc: object) -> None:
         return None
+
+    async def ensure_registered(self) -> None:
+        """Explicit registration (doctor, the boot gate). The real client also
+        registers before its first write; the fake does not model that."""
+        self._record("ensure_registered")
 
     # ── task surface ───────────────────────────────────────────────────
     async def task_list(

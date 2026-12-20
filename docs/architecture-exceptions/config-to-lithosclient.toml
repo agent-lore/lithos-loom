@@ -1,0 +1,4 @@
+metric = "component_edge"
+target = "Config -> LithosClient"
+reason = "Config refuses an orchestrator.agent_id Lithos would refuse to register, so it reads Lithos's id rule from lithos_loom.agent_ids, a pure module with no client import. The rule is Lithos's contract and the client registers the ids, so it belongs to LithosClient rather than being copied into Config."
+review = "PR #471 (Lithos task e0d12aeb)"

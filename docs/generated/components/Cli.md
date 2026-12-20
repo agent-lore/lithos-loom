@@ -15,7 +15,7 @@ Typer command implementations (task, project, develop, review, obsidian-sync, �
 | `lithos_loom.cli._converge_push_facts` | L | 5 | 8 |
 | `lithos_loom.cli._deliver_converge` | S | 1 | 3 |
 | `lithos_loom.cli._deliver_facts` | M | 2 | 10 |
-| `lithos_loom.cli._deliver_lithos` | L | 8 | 4 |
+| `lithos_loom.cli._deliver_lithos` | L | 8 | 3 |
 | `lithos_loom.cli._deliver_output` | M | 0 | 7 |
 | `lithos_loom.cli._deliver_preflight` | M | 0 | 5 |
 | `lithos_loom.cli._deliver_repo` | M | 2 | 10 |
@@ -78,7 +78,6 @@ Typer command implementations (task, project, develop, review, obsidian-sync, �
 - def `pr_body` — The generated body for a newly opened PR — the shared builder plus this delivery's provenance. Built lazily: an adopted PR needs none.
 
 ### `lithos_loom.cli._deliver_lithos`
-- def `dispatch_hold_agent` — The identity the **dispatch hold** is taken under — deliberately NOT the host's own agent id.
 - class `DeliverRefused` — A precondition failed and nothing was written. Exits ``1``.
 - class `DeliverWrongCommand` — The run named is not this command's to deliver — another command owns it, and the message names that command. Nothing was written. Exits ``2``: a *usage* error, not a state the operator can resolve and retry here.
 - class `DeliverUncertain` — An external write may or may not have landed, and the read that would have settled it failed too. Never exit 1: "nothing was written" is exactly what this cannot be asserted. Exits ``2`` with what to re-run.

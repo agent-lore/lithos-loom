@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from ...agent_ids import STORY_DEVELOP_AGENT_ID
 from ...lithos_client import LithosClient
 
 if TYPE_CHECKING:
@@ -43,9 +44,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_LITHOS_URL = "http://localhost:8765"
-# Stable agent id for findings attribution; intentionally not per-run so
-# operator queries can filter all story-develop postings at once.
-AGENT_ID = "lithos-loom-story-develop"
+AGENT_ID = STORY_DEVELOP_AGENT_ID
 # Stable, machine-parseable finding prefixes (see AGENTS.md).
 RESULT_PREFIX = "[DevelopResult]"
 DISPUTE_PREFIX = "[ReviewDispute]"

@@ -20,6 +20,12 @@ Public surface:
   for the TOML-vs-Lithos slug presence check. Skips cleanly when
   ``[projects]`` is empty or Lithos is unreachable (transient
   outages mustn't fail doctor).
+* :func:`run_agent_registration_check` — async; registers the orchestrator
+  agent id with Lithos and returns one ``agent_registration``
+  :class:`CheckResult`.
+* :func:`run_lithos_checks` — async; the registration check, then the
+  task-graph probe below unless the registration failed. Doctor and the
+  boot gate both run it; :func:`boot_refusal` words the gate's refusal.
 * :func:`run_task_graph_checks` — async; probes the Lithos task-graph
   extension end to end (Epic G US1). Returns one ``task_graph_extension``
   :class:`CheckResult`; the daemon boot gate refuses to start on a fail.
@@ -50,6 +56,11 @@ The daemon boot gate keys off this name: a failing ``task_graph_extension``
 result means refuse to start. A connectivity failure surfaces under the
 separate ``lithos_unreachable`` name so callers can tell "server incompatible"
 from "server unreachable"."""
+
+AGENT_REGISTRATION_CHECK = "agent_registration"
+"""Name of the check that registers the orchestrator agent id. Doctor and the
+boot gate run it first and skip the task-graph probe, which writes, when it
+fails."""
 
 _PROBE_TASK_TITLE = "[loom-doctor] task-graph probe (auto-cleaned)"
 
@@ -270,6 +281,62 @@ async def run_project_checks(
                 )
             )
     return results
+
+
+# ── Agent registration (task e0d12aeb) ──────────────────────────────────
+
+
+class _RegisteringClient(Protocol):
+    async def ensure_registered(self) -> None: ...
+
+
+async def run_agent_registration_check(
+    client: _RegisteringClient, *, agent: str
+) -> CheckResult:
+    """Register ``agent`` with Lithos and report the outcome as one
+    ``agent_registration`` check.
+
+    Lithos refuses every write by an id it will not register, so a refusal
+    fails the check under its own name rather than surfacing as the first
+    write probe's failure."""
+    try:
+        await client.ensure_registered()
+    except LithosClientError as exc:
+        return CheckResult(
+            AGENT_REGISTRATION_CHECK, False, f"Lithos refused agent id {agent!r}: {exc}"
+        )
+    return CheckResult(
+        AGENT_REGISTRATION_CHECK, True, f"agent id {agent!r} is registered"
+    )
+
+
+class _LithosChecksClient(TaskClient, _RegisteringClient, Protocol): ...
+
+
+async def run_lithos_checks(
+    client: _LithosChecksClient, *, agent: str
+) -> list[CheckResult]:
+    """Doctor's and the boot gate's Lithos checks: register ``agent``, then
+    probe the task-graph extension. When Lithos refuses the id the probe,
+    whose every write would be refused too, is skipped."""
+    registration = await run_agent_registration_check(client, agent=agent)
+    if not registration.passed:
+        return [registration]
+    return [registration, *await run_task_graph_checks(client, agent=agent)]
+
+
+def boot_refusal(results: list[CheckResult]) -> str | None:
+    """The line the daemon boot gate refuses to start with, or ``None`` when
+    every one of :func:`run_lithos_checks`'s ``results`` passed."""
+    failed = {r.name for r in results if not r.passed}
+    if not failed:
+        return None
+    reason = (
+        "Lithos refused the agent id"
+        if AGENT_REGISTRATION_CHECK in failed
+        else "the Lithos task-graph extension is required"
+    )
+    return f"refusing to start: {reason} (run `lithos-loom doctor` to diagnose)"
 
 
 # ── Task-graph capability probe (Epic G US1) ────────────────────────────
