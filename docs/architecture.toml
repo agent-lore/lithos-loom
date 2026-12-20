@@ -77,9 +77,10 @@ Foundation  = ["Bus", "Config", "Errors", "LithosClient", "GitHub", "Tasks", "No
 
 # Architecture metric limits, checked by tests/guardrail/test_metrics_budgets.py
 # against freshly measured metrics (`make diagrams` writes .guardrail/metrics.md,
-# which explains each one). CI enforces invariants; review thresholds prompt
-# judgment. For adjustments, follow AGENTS.md's "Metric limits guide architectural
-# judgment" rule and explain the tradeoff alongside the change.
+# which explains each one). Invariant breaches fail CI; review thresholds prompt
+# judgment, and [review] enforce_new blocks a PR that adds a new over-threshold
+# function or module. For adjustments, follow AGENTS.md's "Guardrail policy"
+# section and explain the tradeoff alongside the change.
 #
 # Hold invariants and ceilings with headroom here — never a count pinned at
 # today's value, which every PR that moves it must edit. A new cross-component
@@ -90,17 +91,10 @@ Foundation  = ["Bus", "Config", "Errors", "LithosClient", "GitHub", "Tasks", "No
 [budgets]
 component_cycles       = 1    # Render <-> Subscriptions; goal: 0
 module_cycles          = 1    # agent_session <-> panel <-> rounds SCC; goal: 0
-max_module_lines       = 2100 # stop-loss; 2210->2100 after PRD S6 extracted the wire
-                               # types (Task / Note / … / WriteStatus) into lithos_types,
-                               # taking lithos_client from 2228 to ~2030. The parsers are
-                               # the next extraction if it climbs again — not a bump.
-cross_module_private_refs = 8   # measured 2026-07; children._boot x3, story_develop seam constants; goal: 0
-tests_private_imports     = 100 # 99->100: R5b (79b256cf) — test_check_catalog_exec's negative controls patch `check_catalog._BY_NAME` (one helper) so a broken / no-op command goes through the REAL catalog resolution; the public `check_commands` override would bypass it. 98->99: 5dbeb0c8 slice C — one `cli.develop._follow_state` call pins that the ATTACH label's round comes from the run's checkpoint (the `list` half of the same rule is asserted through the public `develop list --json`); attach's own public surface can only be driven to completion on a TERMINAL run, and the rule is about a live one. Direction: down.
-                               # 97->98 (merge of PR #431 onto #429): PR #431 converge-push tests reach one cli private; 94->97: PR #429 review — test_story_develop_panel reaches panel._read_review / _prior_review_text to pin the bounded, symlink-refusing reads the reviewer asked for through the panel path (no public seam short of a live engine); 98->93: test_github_watcher_child's seven per-test _run_reconcile_pass imports consolidated to one; cli.develop helpers dominate;
-                               # 93->94: `develop deliver`'s Lithos half split into the story/gate rules (_deliver_lithos) and the client sessions (_deliver_session) to keep
-                               # modules_over_800_lines at 9; the fake client is patched where the session constructs it, as every other client test does;
-                               # 94->95: `develop converge-push`'s read-only half (the run dir, the live PR read, the push verdict) is its own module for the same reason deliver's
-                               # preflight is — the refusals read and test better apart from the sequence they guard — and its two gh seams are patched where that module calls them; direction: down
+max_module_lines       = 2100 # ceiling over cli.develop (2047) and lithos_client (2045); if
+                              # lithos_client climbs again, extract its parsers, not a bump
+cross_module_private_refs = 8   # children._boot x3, story_develop seam constants; goal: 0
+tests_private_imports     = 100 # mostly cli.develop helpers and seams with no public driver; direction: down
 
 # Domain class diagram: the GitHub/task data types are the domain entities.
 # Everything else (config/settings, plugin-internal working types, eval
@@ -146,7 +140,8 @@ exclude_modules = [
 function_complexity = 10
 function_length = 75
 module_lines = 800
-enforce_new = false
+enforce_new = true        # a NEW over-threshold function/module blocks the PR unless one
+                          # file in docs/architecture-exceptions/ accepts it
 enforce_worsened = false
 enforce_new_edges = false
 
