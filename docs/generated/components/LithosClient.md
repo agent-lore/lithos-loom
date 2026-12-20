@@ -3,7 +3,7 @@
 
 # LithosClient
 
-Async MCP-over-SSE client to the Lithos server (task/note CRUD, event stream, dead-session recovery).
+Async MCP-over-SSE client to the Lithos server (task/note CRUD, event stream, dead-session recovery, agent-id registration).
 
 **Tier:** Foundation
 
@@ -11,10 +11,16 @@ Async MCP-over-SSE client to the Lithos server (task/note CRUD, event stream, de
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
+| `lithos_loom.agent_ids` | XS | 0 | 3 |
 | `lithos_loom.lithos_client` | XL | 5 | 0 |
 | `lithos_loom.lithos_types` | S | 7 | 0 |
 
 ## Public API
+
+### `lithos_loom.agent_ids`
+- def `agent_id_problem` — Why Lithos would refuse ``agent_id`` as a new id, or ``None`` if it would not.
+- def `agent_display_name` — The ``name`` loom registers ``agent_id`` with.
+- def `dispatch_hold_agent` — The identity the **dispatch hold** is taken under — deliberately NOT the host's own agent id.
 
 ### `lithos_loom.lithos_client`
 - class `TaskClient` — The task-facing Lithos surface: list / read / lifecycle / claim.
@@ -35,6 +41,6 @@ Async MCP-over-SSE client to the Lithos server (task/note CRUD, event stream, de
 ## Dependencies
 
 - Depends on: [Errors](Errors.md)
-- Used by: [Children](Children.md), [Cli](Cli.md), [Doctor](Doctor.md), [Entrypoint](Entrypoint.md), [Plugins](Plugins.md), [ProjectContext](ProjectContext.md), [Render](Render.md), [Sources](Sources.md), [Subscriptions](Subscriptions.md), [Tasks](Tasks.md)
+- Used by: [Children](Children.md), [Cli](Cli.md), [Config](Config.md), [Doctor](Doctor.md), [Entrypoint](Entrypoint.md), [Plugins](Plugins.md), [ProjectContext](ProjectContext.md), [Render](Render.md), [Sources](Sources.md), [Subscriptions](Subscriptions.md), [Tasks](Tasks.md)
 
 [← all generated docs](../README.md)

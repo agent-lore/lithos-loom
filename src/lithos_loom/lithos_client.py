@@ -36,6 +36,7 @@ from mcp import ClientSession
 from mcp.client.sse import sse_client
 from mcp.types import CallToolResult
 
+from lithos_loom.agent_ids import AGENT_TYPE, agent_display_name
 from lithos_loom.errors import LithosClientError
 from lithos_loom.lithos_types import (
     BlockedTask,
@@ -56,6 +57,11 @@ logger = logging.getLogger(__name__)
 # session and retries, bounded, so the daemon recovers without a restart.
 _MAX_TRANSPORT_ATTEMPTS = 3
 _RECONNECT_BACKOFF_SECONDS = 0.5
+
+# (base_url, agent_id) pairs this process has registered (see ``__aenter__``):
+# a story-develop run opens a client per Lithos call, and one registration
+# serves them all.
+_REGISTERED_AGENTS: set[tuple[str, str]] = set()
 
 
 class _ShutdownSentinel:
@@ -382,7 +388,32 @@ class LithosClient:
                 await self._keeper_task
             self._keeper_task = None
             raise err
+        if self.agent_id:
+            try:
+                await self._register_agent_once(self.agent_id)
+            except BaseException as exc:
+                exc.add_note(f"while registering Lithos agent id {self.agent_id!r}")
+                await self.__aexit__(type(exc), exc, exc.__traceback__)
+                raise
         return self
+
+    async def _register_agent_once(self, agent_id: str) -> None:
+        """Register ``agent_id`` before it writes: Lithos refuses a write by an
+        unregistered id (``agent_not_registered``). Re-registering is
+        idempotent, so a failure is never remembered and the next connect
+        tries again."""
+        if (self.base_url, agent_id) in _REGISTERED_AGENTS:
+            return
+        payload = await self._call(
+            "lithos_agent_register",
+            {"id": agent_id, "name": agent_display_name(agent_id), "type": AGENT_TYPE},
+        )
+        warnings = payload.get("warnings") if isinstance(payload, dict) else None
+        for warning in warnings if isinstance(warnings, list) else ():
+            logger.warning(
+                "Lithos registered agent %s with a warning: %s", agent_id, warning
+            )
+        _REGISTERED_AGENTS.add((self.base_url, agent_id))
 
     async def _keeper_loop(self) -> None:
         """Own the MCP session for the client's lifetime.

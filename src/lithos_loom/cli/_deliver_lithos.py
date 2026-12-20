@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from lithos_loom.agent_ids import dispatch_hold_agent
 from lithos_loom.errors import LithosClientError, LithosLoomError
 from lithos_loom.gates import (
     BRIEF_REVIEW_REASON,
@@ -108,21 +109,6 @@ AFTER the finding (the finding-then-mark ordering the subscriptions use), so a
 crash in between costs at most one duplicate finding rather than losing the
 audit trail entirely — and only when the delivery **finished**, so a partial
 pass stays re-postable and the run that completes it records the truth."""
-
-
-def dispatch_hold_agent(agent: str) -> str:
-    """The identity the **dispatch hold** is taken under — deliberately NOT
-    the host's own agent id.
-
-    A claim only excludes *another agent*: ``LithosClient.task_claim`` reports
-    ``claim_failed`` when the aspect is held by someone else, and a same-agent
-    claim is a re-claim that succeeds (its own docstring recommends
-    process-unique ids for exactly this reason). The daemon runs under the
-    configured id, so a hold taken under that id would exclude nothing — the
-    route would claim straight through it and dispatch the story this delivery
-    is gating.
-    """
-    return f"{agent}-deliver"
 
 
 DELIVER_ASPECT = "deliver"

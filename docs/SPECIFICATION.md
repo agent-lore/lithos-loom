@@ -279,7 +279,7 @@ Loom reads one TOML file per process. Discovery order:
 # ── Required ──────────────────────────────────────────────────────────
 
 [orchestrator]
-agent_id      = "lithos-orchestrator-<host>"  # claim attribution; must be unique per host
+agent_id      = "lithos-orchestrator-<host>"  # claim attribution; must be unique per host; a valid Lithos agent id, at most 56 characters (§3.2)
 lithos_url    = "http://localhost:8765"        # Lithos MCP-over-SSE endpoint
 work_dir      = "/tmp/lithos-loom"             # per-task staging tree
 log_level              = "info"                # debug | info | warning | error
@@ -514,6 +514,8 @@ on_needs_human = "curl -d @- https://ntfy.sh/your-topic"
 **Readiness in the dry-run (Epic G / US7).** The simulation reads the same server-side ready-queue the runner dispatches off (§2.2) — one `lithos_task_ready` sweep for the dispatchable frontier plus one `lithos_task_blocked` sweep for the reasons — rather than re-deriving readiness from `metadata.depends_on`, so the report cannot drift from runtime behaviour. A tag-matching task Lithos doesn't consider ready renders as `deferred (<kind>: <predecessor> (<status>))` using Lithos's own structured blocker vocabulary: **`task`** (predecessor still open — just waiting), **`gate`** (waiting on an unresolved gate), **`blocker_unsatisfiable`** (the predecessor was *cancelled* — this one needs operator intervention, not patience), or **`cycle`**. A task that is neither ready nor blocker-shaped (e.g. an `epic` / `gate` task, which is never dispatchable work) renders as `deferred (not on Lithos's ready frontier)`. Neither sweep has a per-task filter, so both are capped at `READY_QUERY_LIMIT` (500); if either comes back full the report prints a `⚠ … query limit` line, since the rows below may then be incomplete.
 
 **Orphan / dead config vs deferred.** These are *routing* questions, so they key off whether a task's tags **matched** a route — not whether it would claim right now. A deferred task is routed and waiting, so it is **not** an orphan, and a route matching only deferred tasks is **not** dead config; reporting either would send the operator to fix routing that is already correct. Deferred tasks instead get their own informational summary section (`deferred tasks (N) — routed, waiting on Lithos's ready-queue`), with the per-task reasons in the table above.
+
+**Agent ids (e0d12aeb).** Lithos refuses a write by an agent id that is not in its registry (`agent_not_registered`) and refuses to register an id that is not lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 64 characters (`invalid_agent_id`). Loom writes as three ids: `orchestrator.agent_id` (the daemon's children and the CLI), `lithos-loom-story-develop` (the story-develop plugin), and `<orchestrator.agent_id>-deliver` (`develop deliver`'s dispatch hold, §4.15c). Every `LithosClient` opened with an agent id registers it on connect (`lithos_agent_register`, name `Lithos Loom (<id>)`, type `orchestrator`), once per process per Lithos URL, before anything writes; a refused registration fails the connect. Config loading refuses an `orchestrator.agent_id` that breaks the rule, or that is longer than 56 characters, since its `-deliver` id would then break it.
 
 `lithos-loom doctor` verifies the configured `vault_path` exists, `_lithos/` is creatable, and a probe write+read round-trip works. It probes the **Lithos task-graph extension** end to end (creates throwaway probe tasks — an `epic`, a blocker + dependent joined by a `blocks` edge, and a spawned follow-on — asserts `lithos_task_ready` / `lithos_task_blocked` honour the edge — including that a *cancelled* blocker keeps its dependent `blocker_unsatisfiable` — and that `task_type` / `lithos_task_spawn` round-trip; it then probes **gate** semantics (Epic H): a `pr` gate joined to a waiter by a `waits_on_gate` edge must withhold the waiter from `lithos_task_ready`, surface as a `kind="gate"` blocker in `lithos_task_blocked`, and — on `lithos_task_complete` — report and release its waiter; finally cancels the probe tasks). It also reads `lithos_list(path_prefix='projects/')` and warns about TOML `[projects.<slug>]` entries with no corresponding Lithos project-context doc. The same task-graph probe gates `lithos-loom run` (see §4.1).
 
@@ -1531,7 +1533,7 @@ The vault host (typically a workstation with Obsidian) runs the full daemon — 
 
 There is no inter-host coordination. Each host:
 
-- Registers as `lithos-orchestrator-<host>` via `orchestrator.agent_id`.
+- Registers as `lithos-orchestrator-<host>` via `orchestrator.agent_id` (registered with Lithos on connect, §3.2).
 - Reads its own TOML config (different `[projects.<slug>]` registry, different routes).
 - Claims tasks competitively via `lithos_task_claim` (Lithos guarantees collision safety).
 

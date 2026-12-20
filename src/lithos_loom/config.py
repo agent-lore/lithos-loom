@@ -42,6 +42,7 @@ from typing import Any, Literal, cast, overload
 
 from dotenv import load_dotenv
 
+from lithos_loom.agent_ids import agent_id_problem, dispatch_hold_agent
 from lithos_loom.errors import ConfigError
 
 logger = logging.getLogger(__name__)
@@ -552,6 +553,7 @@ def _parse_orchestrator(data: Any, config_path: Path) -> OrchestratorConfig:
     if not isinstance(data, dict):
         raise ConfigError(f"{config_path}: [orchestrator] must be a table")
     agent_id = _required_str(data, "agent_id", config_path, "orchestrator")
+    _check_agent_id(agent_id, config_path)
     lithos_url = _required_str(data, "lithos_url", config_path, "orchestrator")
     work_dir = _optional_path(
         data, "work_dir", DEFAULT_WORK_DIR, config_path, "orchestrator"
@@ -1202,6 +1204,23 @@ def _required_str(d: dict[str, Any], key: str, path: Path, scope: str) -> str:
     if not isinstance(value, str) or not value:
         raise ConfigError(f"{path}: {scope}.{key} must be a non-empty string")
     return value
+
+
+def _check_agent_id(agent_id: str, path: Path) -> None:
+    """Refuse an ``orchestrator.agent_id`` Lithos would refuse to register.
+
+    ``develop deliver`` also claims as an id derived from it, which can break
+    the length limit when the configured id does not."""
+    problem = agent_id_problem(agent_id)
+    if problem is not None:
+        raise ConfigError(f"{path}: orchestrator.agent_id {agent_id!r}: {problem}")
+    hold = dispatch_hold_agent(agent_id)
+    problem = agent_id_problem(hold)
+    if problem is not None:
+        raise ConfigError(
+            f"{path}: orchestrator.agent_id {agent_id!r} is too long: `develop "
+            f"deliver` claims as {hold!r}, and {problem}"
+        )
 
 
 def _required_path(d: dict[str, Any], key: str, path: Path, scope: str) -> Path:
