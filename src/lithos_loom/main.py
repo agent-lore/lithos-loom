@@ -53,6 +53,7 @@ from lithos_loom.doctor import (
     run_project_checks,
     run_task_graph_checks,
     run_vault_checks,
+    run_with_lithos_client,
 )
 from lithos_loom.errors import LithosClientError, LithosLoomError
 from lithos_loom.lithos_client import BlockedTask, Blocker, LithosClient, Task
@@ -283,45 +284,26 @@ def doctor(
     typer.echo(f"OK: {len(passed)} passed, 0 failed")
 
 
-async def _run_project_checks_async(cfg: LoomConfig) -> list:
-    """One-shot ``LithosClient`` wrapper around
-    :func:`run_project_checks`. Mirrors the
-    :func:`_create_task_async` pattern in ``cli/task.py``."""
-    async with LithosClient(
-        cfg.orchestrator.lithos_url, agent_id=cfg.orchestrator.agent_id
-    ) as client:
-        return await run_project_checks(cfg, client)
+async def _run_project_checks_async(cfg: LoomConfig) -> list[CheckResult]:
+    """:func:`run_project_checks` with a one-shot client; a failed connect is
+    a ``lithos_unreachable`` result (:func:`run_with_lithos_client`)."""
+    return await run_with_lithos_client(
+        cfg, LithosClient, lambda client: run_project_checks(cfg, client)
+    )
 
 
 async def _run_task_graph_checks_async(cfg: LoomConfig) -> list[CheckResult]:
-    """One-shot ``LithosClient`` wrapper around :func:`run_task_graph_checks`.
+    """:func:`run_task_graph_checks` with a one-shot client.
 
-    A failure to even connect (``async with`` entry raises) is classified as
-    ``lithos_unreachable`` — distinct from the ``task_graph_extension`` failure
-    the probe itself returns when the server is reachable but incompatible —
-    so callers can word the message accordingly. Both still fail the boot gate.
-
-    ``LithosClient.__aenter__`` surfaces a transport failure as whatever the
-    MCP/anyio connect raised — a plain ``OSError`` or, when it happens inside a
-    task group, an ``ExceptionGroup`` wrapping (e.g.) ``httpx.ConnectError`` —
-    so the catch spans both, plus ``LithosClientError``. We catch
-    ``ExceptionGroup`` (all-``Exception`` leaves) rather than the wider
-    ``BaseExceptionGroup`` so a group carrying ``KeyboardInterrupt`` /
-    ``SystemExit`` / bare ``CancelledError`` still propagates.
+    A failure to even connect is ``lithos_unreachable``
+    (:func:`run_with_lithos_client`) — distinct from the
+    ``task_graph_extension`` failure the probe itself returns when the server
+    is reachable but incompatible. Both fail the boot gate.
     """
-    try:
-        async with LithosClient(
-            cfg.orchestrator.lithos_url, agent_id=cfg.orchestrator.agent_id
-        ) as client:
-            return await run_task_graph_checks(client, agent=cfg.orchestrator.agent_id)
-    except (LithosClientError, OSError, ExceptionGroup) as exc:
-        return [
-            CheckResult(
-                "lithos_unreachable",
-                False,
-                f"could not reach Lithos at {cfg.orchestrator.lithos_url}: {exc}",
-            )
-        ]
+    agent = cfg.orchestrator.agent_id
+    return await run_with_lithos_client(
+        cfg, LithosClient, lambda client: run_task_graph_checks(client, agent=agent)
+    )
 
 
 def _require_task_graph_or_exit(cfg: LoomConfig) -> None:
@@ -478,7 +460,7 @@ def _listing_or_exit[T](cfg: LoomConfig, what: str, coro: Coroutine[Any, Any, T]
     except (OSError, ExceptionGroup) as exc:
         # LithosClient.__aenter__ surfaces a connect failure as a plain OSError
         # or, when it happens inside a task group, an ExceptionGroup wrapping
-        # (e.g.) httpx.ConnectError — same rationale as _run_task_graph_checks_async.
+        # (e.g.) httpx.ConnectError — same rationale as doctor.run_with_lithos_client.
         # ExceptionGroup (not BaseExceptionGroup) so KeyboardInterrupt / SystemExit
         # / bare CancelledError still propagate.
         typer.echo(

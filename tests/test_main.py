@@ -452,9 +452,10 @@ def _write_doctor_config(
     tmp_path: Path,
     *,
     vault_path: Path | None,
+    projects: tuple[str, ...] = (),
 ) -> Path:
     """Write a minimal config.toml; include [obsidian_sync] only when
-    ``vault_path`` is provided."""
+    ``vault_path`` is provided, and one ``[projects.<slug>]`` per slug."""
     config_path = tmp_path / "config.toml"
     parts = [
         "[orchestrator]",
@@ -472,6 +473,8 @@ def _write_doctor_config(
                 "",
             ]
         )
+    for slug in projects:
+        parts.extend([f"[projects.{slug}]", f'repo = "{tmp_path / slug}"', ""])
     config_path.write_text("\n".join(parts))
     return config_path
 
@@ -576,6 +579,59 @@ def test_doctor_reports_lithos_unreachable(
     result = runner.invoke(app, ["doctor", "--config", str(config)])
     assert result.exit_code == 1, result.output
     assert "lithos_unreachable" in result.output
+
+
+# The real connect failure is the second shape: anyio wraps the transport error
+# in a group whose own message names only the group (#472).
+_CONNECT_FAILURES = [
+    pytest.param(OSError("All connection attempts failed"), id="oserror"),
+    pytest.param(
+        ExceptionGroup(
+            "unhandled errors in a TaskGroup",
+            [ConnectionError("All connection attempts failed")],
+        ),
+        id="exception-group",
+    ),
+]
+
+
+@pytest.mark.parametrize("failure", _CONNECT_FAILURES)
+def test_doctor_reports_lithos_unreachable_with_projects_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    """#472: the project probe's own connect failing is a failed check too,
+    not a traceback that swallows doctor's summary."""
+    config = _write_doctor_config(tmp_path, vault_path=None, projects=("demo",))
+    _patch_client(monkeypatch, FakeLithosClient(fail_connect=failure))
+
+    result = runner.invoke(app, ["doctor", "--config", str(config)])
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert result.output.count("✗ lithos_unreachable:") == 2
+    assert "FAIL: 0 passed, 2 failed" in result.output
+
+
+@pytest.mark.parametrize("failure", _CONNECT_FAILURES)
+def test_lithos_unreachable_names_the_underlying_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    config = _write_doctor_config(tmp_path, vault_path=None, projects=("demo",))
+    _patch_client(monkeypatch, FakeLithosClient(fail_connect=failure))
+
+    result = runner.invoke(app, ["doctor", "--config", str(config)])
+
+    unreachable = [
+        line
+        for line in result.output.splitlines()
+        if line.lstrip().startswith("✗ lithos_unreachable:")
+    ]
+    assert len(unreachable) == 2, result.output
+    for line in unreachable:
+        assert line.endswith(
+            "could not reach Lithos at http://localhost:8765: "
+            "All connection attempts failed"
+        ), line
 
 
 def _stub_supervisor(monkeypatch: pytest.MonkeyPatch) -> list:

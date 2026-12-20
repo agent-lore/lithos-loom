@@ -23,6 +23,9 @@ Public surface:
 * :func:`run_task_graph_checks` — async; probes the Lithos task-graph
   extension end to end (Epic G US1). Returns one ``task_graph_extension``
   :class:`CheckResult`; the daemon boot gate refuses to start on a fail.
+* :func:`run_with_lithos_client` — async; runs Lithos checks with a
+  one-shot client the caller supplies, reporting a failed connect as one
+  ``lithos_unreachable`` :class:`CheckResult` instead of raising.
 * :func:`format_results` — pretty-print to a list of lines for the
   CLI to echo.
 """
@@ -30,6 +33,8 @@ Public surface:
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -178,6 +183,48 @@ def _check_probe_write_read(vault_path: Path) -> CheckResult:
     )
 
 
+LITHOS_UNREACHABLE_CHECK = "lithos_unreachable"
+
+
+async def run_with_lithos_client[C](
+    cfg: LoomConfig,
+    open_client: Callable[..., AbstractAsyncContextManager[C]],
+    checks: Callable[[C], Awaitable[list[CheckResult]]],
+) -> list[CheckResult]:
+    """Run ``checks`` with a one-shot client from ``open_client`` (the
+    caller's ``LithosClient``, called as ``open_client(url, agent_id=...)``).
+
+    A failure to even connect, or a transport error the checks let through,
+    becomes one failing ``lithos_unreachable`` result, so doctor reports it
+    and still prints its summary (#472). The checks' own failures, such as
+    ``task_graph_extension`` on a reachable but incompatible server, are
+    theirs to report.
+
+    ``LithosClient.__aenter__`` surfaces a transport failure as whatever the
+    MCP/anyio connect raised — a plain ``OSError`` or, when it happens inside a
+    task group, an ``ExceptionGroup`` wrapping (e.g.) ``httpx.ConnectError`` —
+    so the catch spans both, plus ``LithosClientError``. We catch
+    ``ExceptionGroup`` (all-``Exception`` leaves) rather than the wider
+    ``BaseExceptionGroup`` so a group carrying ``KeyboardInterrupt`` /
+    ``SystemExit`` / bare ``CancelledError`` still propagates.
+    """
+    url = cfg.orchestrator.lithos_url
+    try:
+        async with open_client(url, agent_id=cfg.orchestrator.agent_id) as client:
+            return await checks(client)
+    except (LithosClientError, OSError, ExceptionGroup) as exc:
+        message = f"could not reach Lithos at {url}: {_error_text(exc)}"
+        return [CheckResult(LITHOS_UNREACHABLE_CHECK, False, message)]
+
+
+def _error_text(exc: BaseException) -> str:
+    """``exc``'s message or, for an exception group, its leaves' messages:
+    anyio's group says only "unhandled errors in a TaskGroup"."""
+    if isinstance(exc, BaseExceptionGroup):
+        return "; ".join(_error_text(leaf) for leaf in exc.exceptions)
+    return str(exc) or type(exc).__name__
+
+
 def format_results(results: list[CheckResult]) -> list[str]:
     """Render check results as indented bullet lines for CLI echo."""
     lines: list[str] = []
@@ -240,7 +287,7 @@ async def run_project_checks(
     except (LithosClientError, OSError) as exc:
         return [
             CheckResult(
-                "lithos_unreachable",
+                LITHOS_UNREACHABLE_CHECK,
                 False,
                 f"could not enumerate Lithos projects: {exc}",
             )

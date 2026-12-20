@@ -562,7 +562,7 @@ lithos-loom validate-config [-c config.toml] [--dry-run]
 lithos-loom doctor [-c config.toml]
 ```
 
-Probes vault writability, the Lithos task-graph extension (the `task_graph_extension` capability check the boot gate keys off — §4.1), and the Lithos project surface. Each check prints PASS/FAIL with an actionable message. Non-zero exit if any check fails.
+Probes vault writability, the Lithos task-graph extension (the `task_graph_extension` capability check the boot gate keys off — §4.1), and the Lithos project surface. Each check prints PASS/FAIL with an actionable message. A Lithos check that cannot connect fails as `lithos_unreachable`, naming the underlying error, and doctor still prints its summary (#472). Non-zero exit if any check fails.
 
 ### 4.4 `lithos-loom config`
 

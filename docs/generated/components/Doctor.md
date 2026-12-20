@@ -11,13 +11,14 @@ Environment and configuration diagnostics (`doctor` CLI).
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
-| `lithos_loom.doctor` | M | 1 | 4 |
+| `lithos_loom.doctor` | M | 1 | 5 |
 
 ## Public API
 
 ### `lithos_loom.doctor`
 - class `CheckResult` — One doctor-check outcome.
 - def `run_vault_checks` — Run the three vault probes against ``cfg``.
+- def `run_with_lithos_client` — Run ``checks`` with a one-shot client from ``open_client`` (the caller's ``LithosClient``, called as ``open_client(url, agent_id=...)``).
 - def `format_results` — Render check results as indented bullet lines for CLI echo.
 - def `run_project_checks` — Verify every TOML ``[projects.<slug>]`` entry has a matching Lithos project-context doc.
 - def `run_task_graph_checks` — Probe the Lithos task-graph extension end to end.
