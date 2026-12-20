@@ -10,9 +10,9 @@
 #   - else, plain config.toml is loaded
 
 [orchestrator]
-# This host's Lithos agent id, registered on connect: lowercase letters, digits
-# and hyphens, at most 56 characters (`develop deliver` also claims as
-# `<agent_id>-deliver`, and Lithos caps an id at 64).
+# This host's Lithos agent id, registered before its first write: lowercase
+# letters, digits and hyphens, at most 56 characters (`develop deliver` also
+# claims as `<agent_id>-deliver`, and Lithos caps an id at 64).
 agent_id = "lithos-orchestrator-samsara"
 lithos_url = "http://localhost:8765"
 # task events are pushed from <lithos_url>/events; no polling cadence.

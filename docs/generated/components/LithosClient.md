@@ -11,7 +11,7 @@ Async MCP-over-SSE client to the Lithos server (task/note CRUD, event stream, de
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
-| `lithos_loom.agent_ids` | XS | 0 | 3 |
+| `lithos_loom.agent_ids` | S | 0 | 3 |
 | `lithos_loom.lithos_client` | XL | 5 | 0 |
 | `lithos_loom.lithos_types` | S | 7 | 0 |
 

@@ -30,7 +30,7 @@ Workflow orchestration daemon for [Lithos](https://github.com/agent-lore/lithos)
 ## Non-obvious facts
 
 - Lithos prerequisites: `task.metadata`, `lithos_write(id=…, expected_version=…)`, `note.*` SSE events, `lithos_task_create(metadata=…)`. `lithos-loom doctor` probes for them.
-- Lithos refuses a write by an unregistered agent id. A `LithosClient` registers the id it was opened with when it connects, and only that one, so write as a new id through a client opened with it, never via `agent=` on another id's client (SPEC §3.2).
+- Lithos refuses a write by an unregistered agent id. A `LithosClient` registers the id it was opened with before its first write, and only that one, so write as a new id through a client opened with it, never via `agent=` on another id's client (SPEC §3.2).
 - Plugins are invoked as `<command> --task-json <p> --work-dir <p> --result-file <p>`; the runner reads only `status` from `result.json` (other fields are schema-validated but not applied). Validate plugin output against `docs/result-schema.json`.
 - Serial admission caps a project's open delivered PRs (`max_open_delivered_prs`, backstop `max_open_delivered_prs_total`) and releases held stories by priority ([ADR 0012](docs/adr/0012-admission-release-order.md)); details in SPEC §2.2.
 - Coder and reviewers are heterogeneous: each agent's `tool` is `claude` or `codex`, so mixed panels and engine-switching fallback chains both work (SPEC §5.5).

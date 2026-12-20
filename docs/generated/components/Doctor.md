@@ -11,7 +11,7 @@ Environment and configuration diagnostics (`doctor` CLI).
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
-| `lithos_loom.doctor` | M | 1 | 4 |
+| `lithos_loom.doctor` | M | 1 | 7 |
 
 ## Public API
 
@@ -20,6 +20,9 @@ Environment and configuration diagnostics (`doctor` CLI).
 - def `run_vault_checks` — Run the three vault probes against ``cfg``.
 - def `format_results` — Render check results as indented bullet lines for CLI echo.
 - def `run_project_checks` — Verify every TOML ``[projects.<slug>]`` entry has a matching Lithos project-context doc.
+- def `run_agent_registration_check` — Register ``agent`` with Lithos and report the outcome as one ``agent_registration`` check.
+- def `run_lithos_checks` — Doctor's and the boot gate's Lithos checks: register ``agent``, then probe the task-graph extension. When Lithos refuses the id the probe, whose every write would be refused too, is skipped.
+- def `boot_refusal` — The line the daemon boot gate refuses to start with, or ``None`` when every one of :func:`run_lithos_checks`'s ``results`` passed.
 - def `run_task_graph_checks` — Probe the Lithos task-graph extension end to end.
 
 ## Dependencies

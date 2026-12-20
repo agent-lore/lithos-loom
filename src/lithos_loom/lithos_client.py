@@ -36,7 +36,11 @@ from mcp import ClientSession
 from mcp.client.sse import sse_client
 from mcp.types import CallToolResult
 
-from lithos_loom.agent_ids import AGENT_TYPE, agent_display_name
+from lithos_loom.agent_ids import (
+    AGENT_TYPE,
+    TOOLS_NEEDING_REGISTRATION,
+    agent_display_name,
+)
 from lithos_loom.errors import LithosClientError
 from lithos_loom.lithos_types import (
     BlockedTask,
@@ -58,9 +62,9 @@ logger = logging.getLogger(__name__)
 _MAX_TRANSPORT_ATTEMPTS = 3
 _RECONNECT_BACKOFF_SECONDS = 0.5
 
-# (base_url, agent_id) pairs this process has registered (see ``__aenter__``):
-# a story-develop run opens a client per Lithos call, and one registration
-# serves them all.
+# (base_url, agent_id) pairs this process has registered (see
+# ``ensure_registered``): a story-develop run opens a client per Lithos call,
+# and one registration serves them all.
 _REGISTERED_AGENTS: set[tuple[str, str]] = set()
 
 
@@ -371,6 +375,7 @@ class LithosClient:
         # production client whose keeper has died (then we fail loudly
         # rather than silently fall back to the unsafe inline reconnect).
         self._aenter_called: bool = False
+        self._register_lock = asyncio.Lock()
 
     async def __aenter__(self) -> LithosClient:
         self._aenter_called = True
@@ -388,37 +393,38 @@ class LithosClient:
                 await self._keeper_task
             self._keeper_task = None
             raise err
-        if self.agent_id:
-            try:
-                await self._register_agent_once(self.agent_id)
-            except BaseException as exc:
-                exc.add_note(f"while registering Lithos agent id {self.agent_id!r}")
-                await self.__aexit__(type(exc), exc, exc.__traceback__)
-                raise
         return self
 
-    async def _register_agent_once(self, agent_id: str) -> None:
-        """Register ``agent_id`` before it writes: Lithos refuses a write by an
-        unregistered id (``agent_not_registered``). Re-registering is
-        idempotent, so a failure is never remembered and the next connect
-        tries again."""
-        if (self.base_url, agent_id) in _REGISTERED_AGENTS:
+    async def ensure_registered(self) -> None:
+        """Register this client's agent id with Lithos, once per process per
+        server. Lithos refuses writes, never reads, by an unregistered id
+        (``agent_not_registered``), so :meth:`_invoke` calls this before a
+        write; doctor and the boot gate call it to report the outcome. A
+        failure is never remembered: the next write tries again."""
+        agent_id = self.agent_id
+        if not agent_id or (self.base_url, agent_id) in _REGISTERED_AGENTS:
             return
-        payload = await self._call(
-            "lithos_agent_register",
-            {"id": agent_id, "name": agent_display_name(agent_id), "type": AGENT_TYPE},
-        )
-        if not isinstance(payload, dict) or payload.get("success") is False:
-            raise LithosClientError(
-                "agent_register_failed",
-                f"lithos_agent_register did not register {agent_id!r}: {payload!r}",
-            )
-        warnings = payload.get("warnings")
-        for warning in warnings if isinstance(warnings, list) else ():
-            logger.warning(
-                "Lithos registered agent %s with a warning: %s", agent_id, warning
-            )
-        _REGISTERED_AGENTS.add((self.base_url, agent_id))
+        async with self._register_lock:
+            if (self.base_url, agent_id) in _REGISTERED_AGENTS:
+                return
+            name = agent_display_name(agent_id)
+            arguments = {"id": agent_id, "name": name, "type": AGENT_TYPE}
+            try:
+                payload = await self._call("lithos_agent_register", arguments)
+            except Exception as exc:
+                exc.add_note(f"while registering Lithos agent id {agent_id!r}")
+                raise
+            if not isinstance(payload, dict) or payload.get("success") is not True:
+                raise LithosClientError(
+                    "agent_register_failed",
+                    f"lithos_agent_register did not confirm {agent_id!r}: {payload!r}",
+                )
+            warnings = payload.get("warnings")
+            for warning in warnings if isinstance(warnings, list) else ():
+                logger.warning(
+                    "Lithos registered agent %s with a warning: %s", agent_id, warning
+                )
+            _REGISTERED_AGENTS.add((self.base_url, agent_id))
 
     async def _keeper_loop(self) -> None:
         """Own the MCP session for the client's lifetime.
@@ -654,6 +660,10 @@ class LithosClient:
                 "client_not_initialised",
                 "LithosClient not initialised; use 'async with LithosClient(...) as c'",
             )
+        # A write registers the agent id first; a session installed directly
+        # (no ``async with``) never registers.
+        if self._aenter_called and tool in TOOLS_NEEDING_REGISTRATION:
+            await self.ensure_registered()
         # Reset the per-task retry flag so this call's reading of it reflects
         # only this call's retry state. See :data:`_invoke_retried` for the
         # rationale (task_claim ownership re-check disambiguation).

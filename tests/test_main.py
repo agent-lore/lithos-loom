@@ -490,8 +490,9 @@ def test_doctor_succeeds_on_healthy_vault(
     assert "vault_path_exists" in result.output
     assert "lithos_subdir_creatable" in result.output
     assert "probe_write_read_roundtrip" in result.output
+    assert "✓ agent_registration" in result.output
     assert "task_graph_extension" in result.output
-    assert "OK: 4 passed, 0 failed" in result.output
+    assert "OK: 5 passed, 0 failed" in result.output
     # Probe file cleaned up.
     assert not (vault / "_lithos" / ".doctor-probe.tmp").exists()
 
@@ -509,20 +510,20 @@ def test_doctor_fails_with_exit_1_on_missing_vault(
     assert result.exit_code == 1, result.output
     assert "vault_path_exists" in result.output
     assert "does not exist" in result.output
-    assert "FAIL: 1 passed, 1 failed" in result.output
+    assert "FAIL: 2 passed, 1 failed" in result.output
 
 
 def test_doctor_skips_vault_probes_when_no_obsidian_sync(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No [obsidian_sync] → skip vault; the task-graph probe still runs."""
+    """No [obsidian_sync] → skip vault; the Lithos checks still run."""
     config = _write_doctor_config(tmp_path, vault_path=None)
     _patch_client(monkeypatch, FakeLithosClient())
 
     result = runner.invoke(app, ["doctor", "--config", str(config)])
     assert result.exit_code == 0, result.output
     assert "vault probe skipped" in result.output
-    assert "OK: 1 passed, 0 failed" in result.output
+    assert "OK: 2 passed, 0 failed" in result.output
 
 
 def test_doctor_skips_project_probe_when_no_projects_table(
