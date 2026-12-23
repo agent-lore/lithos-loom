@@ -1,4 +1,4 @@
-.PHONY: install fmt lint typecheck test check diagrams gate-exec metrics-history metrics-diff
+.PHONY: install fmt lint typecheck test coverage check diagrams gate-exec metrics-history metrics-diff
 
 install:
 	uv sync
@@ -15,6 +15,17 @@ typecheck:
 
 test:
 	uv run pytest
+
+# The tests under coverage, kept per function in .guardrail/coverage.json
+# (git-ignored): evidence for whoever refactors a function next, never a gate.
+# CI runs this in place of `make test` and attaches the result to each mainline
+# commit as a git note, which the guardrail hub reads.
+# --fail-under=0: the floor in [tool.coverage.report] is the thorough profile's,
+# for `coverage report`. Nothing here fails on a figure.
+coverage:
+	uv run coverage run --branch -m pytest
+	uv run coverage json --fail-under=0 -q -o .guardrail/coverage-report.json
+	uv run python scripts/coverage_evidence.py normalize .guardrail/coverage-report.json --tests "pytest (all of tests/)"
 
 check: lint typecheck test
 
