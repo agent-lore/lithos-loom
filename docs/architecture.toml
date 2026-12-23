@@ -82,17 +82,16 @@ Foundation  = ["Bus", "Config", "Errors", "LithosClient", "GitHub", "Tasks", "No
 # function or module. For adjustments, follow AGENTS.md's "Guardrail policy"
 # section and explain the tradeoff alongside the change.
 #
-# Hold invariants and ceilings with headroom here — never a count pinned at
-# today's value, which every PR that moves it must edit. A new cross-component
-# dependency or a new/worsened over-threshold module is judged against the PR
-# base instead (see [review]); cross_component_edges and modules_over_800_lines
-# left this table with kit 1.7 for that reason.
+# A budget is a ratchet for a repository-wide count that no per-entity check
+# covers: it sits at today's count and is lowered as the count falls. Sizes and
+# counts of functions, modules and dependencies are not declared here: a new or
+# worsened over-threshold function/module, or a new cross-component dependency,
+# is a finding in the PR that introduces it (see [review]), and an accepted one
+# is one file under docs/architecture-exceptions/.
 # See [review], [policies], and docs/quality-guide.md.
 [budgets]
 component_cycles       = 1    # Render <-> Subscriptions; goal: 0
 module_cycles          = 1    # agent_session <-> panel <-> rounds SCC; goal: 0
-max_module_lines       = 2100 # ceiling over cli.develop (2047) and lithos_client (2045); if
-                              # lithos_client climbs again, extract its parsers, not a bump
 cross_module_private_refs = 8   # children._boot x3, story_develop seam constants; goal: 0
 tests_private_imports     = 100 # mostly cli.develop helpers and seams with no public driver; direction: down
 
@@ -152,7 +151,6 @@ enforce_new_edges = false
 component_edge = "review"
 component_cycles = "invariant"
 module_cycles = "invariant"
-max_module_lines = "review"
 cross_module_private_refs = "invariant"
 tests_private_imports = "invariant"
 function_complexity = "review"
