@@ -94,6 +94,7 @@ component_cycles       = 1    # Render <-> Subscriptions; goal: 0
 module_cycles          = 1    # agent_session <-> panel <-> rounds SCC; goal: 0
 cross_module_private_refs = 8   # children._boot x3, story_develop seam constants; goal: 0
 tests_private_imports     = 100 # mostly cli.develop helpers and seams with no public driver; direction: down
+skipped_tests             = 0  # no test is switched off today; keep it that way
 
 # Domain class diagram: the GitHub/task data types are the domain entities.
 # Everything else (config/settings, plugin-internal working types, eval
