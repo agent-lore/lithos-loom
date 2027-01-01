@@ -23,7 +23,7 @@ Workflow orchestration daemon for [Lithos](https://github.com/agent-lore/lithos)
 - **Gates are the guards** (SPEC §2.2, [ADR 0011](docs/adr/0011-pr-maintenance-invariants.md)). A delivered story sits behind a `pr` gate; a run that ends without delivering raises a loom `human` gate. There is no Loom-private "delivered" marker — do not add one. Never cancel a gate: complete it to re-dispatch, cancel the story to abandon. Read a story's gates from its `waits_on_gate` edges; `*_gate_id` metadata is provenance only.
 - **Writes are atomic.** `result.json` and the per-round `state.json` use temp + fsync + rename (a partial file must never be observable). Vault writers use `.<filename>.tmp.<rand>` + `os.replace`; the dot prefix keeps Obsidian Sync from publishing temp files.
 - **Project repos stay clean.** Loom config is host-local TOML; other projects' `AGENTS.md` / `CLAUDE.md` carry no Lithos or Loom references (ecosystem repos excepted).
-- **Architecture guardrails.** `docs/architecture.toml` is the source of truth for components, tiers and metric limits; a new module, component or model must be mapped there or the orphan/completeness tests fail. When meeting a metric limit would worsen the design, keep the better design and raise the limit in the toml, explaining the tradeoff in the PR. Import direction Entrypoints → Core → Foundation is enforced by import-linter (`pyproject.toml [tool.importlinter]`); `tests/guardrail/test_run_outcome_leaf.py` pins `run_outcome` as a leaf. **Before editing anything under `tests/guardrail/`, read `tests/guardrail/AGENTS.md`** — the generators' contracts are not deducible from the code.
+- **Architecture guardrails.** `docs/architecture.toml` is the source of truth for components, tiers and metric limits; a new module, component or model must be mapped there or the orphan/completeness tests fail. When meeting a review threshold would worsen the design, keep the better design and accept the finding with an exception file (Guardrail policy, below); do not raise a limit to make a check pass. Import direction Entrypoints → Core → Foundation is enforced by import-linter (`pyproject.toml [tool.importlinter]`); `tests/guardrail/test_run_outcome_leaf.py` pins `run_outcome` as a leaf. **Before editing anything under `tests/guardrail/`, read `tests/guardrail/AGENTS.md`** — the generators' contracts are not deducible from the code.
 - **Vocabulary and decisions.** Use the terms in `CONTEXT.md`; check `docs/adr/` before working in an area and flag a contradiction rather than silently overriding it (`docs/agents/domain.md`).
 - **Issues** live at `agent-lore/lithos-loom`; use `gh` (`docs/agents/issue-tracker.md`). Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
 
@@ -55,8 +55,16 @@ Workflow orchestration daemon for [Lithos](https://github.com/agent-lore/lithos)
 Guardrails support maintainability; passing a metric alone is not evidence of
 good design. Dependency restrictions, cycle limits, and private-access contracts
 are architectural invariants. Size, complexity, and dependency counts are review
-thresholds: do not split cohesive code or add forwarding layers just to meet a
-number. Refactor when a clean seam improves clarity, cohesion, or testability.
+thresholds: do not split cohesive code, extract a helper, or add a forwarding
+layer just to meet a number. Refactor when the result is a deeper module: more
+behaviour behind a smaller interface, which callers and tests use without knowing
+what is inside. That can mean extracting a piece with its own name and its own
+reason to change, or merging small modules that only make sense read together.
+Imagine deleting the new piece: if its code would simply move back into its one
+caller, nothing was separated. Do not extract a function only so that a test can
+reach it: test through the interface. The thresholds only say "too big", so a
+change that adds modules, functions and dependencies while moving no number is
+not an improvement.
 
 `[policies]` classifies the accepted budgets; `[review]` holds per-entity thresholds
 and optional gates on new/worsened findings and new cross-component dependencies,
@@ -68,3 +76,10 @@ that no per-entity check covers (cycles, private reaches across seams), set to
 today's count and lowered as it falls. What `[review]` judges per function,
 module or dependency is not a budget. Never automatically raise budgets or bypass
 an invariant. See `docs/quality-guide.md` for the migration and evidence contracts.
+
+A module that passed a threshold because shallow ones were merged into it is
+accepted the same way, and the merge is the reason. An exception file is a
+decision already made, as an architecture decision record is: an architecture
+review reads `docs/architecture-exceptions/` and the components and tiers in
+`docs/architecture.toml` before proposing a change, and reopens a decision only
+by saying what has changed. `tests/guardrail/AGENTS.md` has the full policy.
