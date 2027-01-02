@@ -4,15 +4,15 @@ Plugins are stateless subprocesses invoked with three flags:
 
     <command> --task-json <path> --work-dir <path> --result-file <path>
 
-The route TOML's ``command`` field is a template; this module substitutes
-the three ``{{task_json}}`` / ``{{work_dir}}`` / ``{{result_file}}`` tokens,
-and ``{{python}}`` for the daemon's own interpreter, and then ``shlex.split``s
-the result into argv.
+The route TOML's ``command`` field is a template; this module ``shlex.split``s
+it into argv and then substitutes the three ``{{task_json}}`` / ``{{work_dir}}``
+/ ``{{result_file}}`` tokens, and ``{{python}}`` for the daemon's own
+interpreter, within each argument.
 
 The plugin writes its outcome atomically to ``--result-file`` (using
 :func:`write_result_atomically` here, or any equivalent atomic-rename
 implementation in another language). The runner reads the file, validates
-it against ``docs/result-schema.json``, and returns the parsed dict for
+it against ``result-schema.json``, and returns the parsed dict for
 the caller to apply.
 
 ``max_runtime_seconds`` enforcement: if the plugin doesn't exit within
@@ -146,14 +146,18 @@ async def run_plugin(
 def _build_argv(
     command: str, task_json_path: Path, work_dir: Path, result_file: Path
 ) -> list[str]:
-    substituted = (
-        command.replace("{{task_json}}", shlex.quote(str(task_json_path)))
-        .replace("{{work_dir}}", shlex.quote(str(work_dir)))
-        .replace("{{result_file}}", shlex.quote(str(result_file)))
+    # Split before substituting: a path with a space then stays one argument,
+    # whether or not the route puts quotes around the token.
+    values = {
+        "{{task_json}}": str(task_json_path),
+        "{{work_dir}}": str(work_dir),
+        "{{result_file}}": str(result_file),
         # Unresolved on purpose: the venv's python is a symlink out of the venv.
-        .replace("{{python}}", shlex.quote(sys.executable))
-    )
-    argv = shlex.split(substituted)
+        "{{python}}": sys.executable,
+    }
+    argv = shlex.split(command)
+    for token, value in values.items():
+        argv = [arg.replace(token, value) for arg in argv]
     if not argv:
         raise PluginContractError(f"plugin command resolved to empty argv: {command!r}")
     return argv
@@ -178,6 +182,7 @@ async def _kill_with_grace(proc: asyncio.subprocess.Process) -> None:
     )
 
 
+_RESULT_SCHEMA_PATH = Path(__file__).with_name("result-schema.json")
 _RESULT_SCHEMA: dict[str, Any] | None = None
 
 
@@ -185,28 +190,9 @@ def _load_result_schema() -> dict[str, Any]:
     global _RESULT_SCHEMA
     schema = _RESULT_SCHEMA
     if schema is None:
-        schema = json.loads(_packaged_schema_path().read_text())
+        schema = json.loads(_RESULT_SCHEMA_PATH.read_text())
         _RESULT_SCHEMA = schema
     return schema
-
-
-def _packaged_schema_path() -> Path:
-    """Locate ``docs/result-schema.json`` whether running from src or installed.
-
-    The schema is bundled at the repo root, not under the package — so we
-    walk up from this module file until we find ``docs/result-schema.json``.
-    Falls back to the package's data files if the walk doesn't find it
-    (e.g. when running from a wheel install).
-    """
-    here = Path(__file__).resolve()
-    for ancestor in here.parents:
-        candidate = ancestor / "docs" / "result-schema.json"
-        if candidate.exists():
-            return candidate
-    # Last-ditch: maybe future packaging puts it inside the package.
-    raise PluginContractError(
-        "could not locate docs/result-schema.json; ensure it ships with the package"
-    )
 
 
 def validate_result_schema(payload: Any) -> None:

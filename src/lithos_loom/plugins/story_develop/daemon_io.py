@@ -17,7 +17,7 @@ Three concerns, all pure-ish and unit-testable:
   ``[Friction]`` breadcrumb — a missing or stale link must never block
   development.
 * :func:`build_result_payload` — map a :class:`~.develop.DevelopResult`
-  onto the runner's ``result.json`` contract (``docs/result-schema.json``):
+  onto the runner's ``result.json`` contract (``result-schema.json``):
   ``approved`` → ``succeeded``; ``interrupted`` → ``interrupted`` with an
   ``error.category="usage_limited"`` and a ``resume`` block carrying
   ``resume_after`` + session ids (the runner schedules a re-dispatch);
@@ -61,7 +61,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Exit codes per the result.json contract (docs/result-schema.json):
+# Exit codes per the result.json contract (result-schema.json):
 # 0=succeeded, 1=generic failure, 20=bad input/config (do not retry),
 # 30=interrupted.
 EXIT_SUCCEEDED = 0

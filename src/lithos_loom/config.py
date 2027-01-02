@@ -110,8 +110,10 @@ def default_work_dir() -> Path:
 
     Not ``/tmp``: many distributions empty it at boot, and the work dir holds
     run checkpoints, SSE cursors and the pidfile."""
-    xdg = os.environ.get("XDG_STATE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".local" / "state"
+    xdg = Path(os.environ.get("XDG_STATE_HOME", ""))
+    # A relative one is invalid (XDG spec), and would give each working
+    # directory its own pidfile lock.
+    base = xdg if xdg.is_absolute() else Path.home() / ".local" / "state"
     return base / "lithos-loom" / "work"
 
 

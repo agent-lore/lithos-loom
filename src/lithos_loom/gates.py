@@ -142,7 +142,7 @@ completing it (re-develop from scratch) and cancelling the story (abandon)."""
 # check. So the value is constrained where it becomes a command: anything but
 # a plain handle renders NO third action rather than a forgeable one
 # (security/f-003; the contract itself carries the matching `pattern` +
-# `maxLength` in docs/result-schema.json).
+# `maxLength` in result-schema.json).
 _RUN_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
 
 
@@ -155,7 +155,7 @@ def is_plain_run_id(run_id: str | None) -> bool:
     refuses to join anything else onto its work dir — a `run_id` arriving from a
     plugin's ``result.json`` can otherwise be ``../<other-task>/<run>`` or an
     absolute path, and ``Path.__truediv__`` discards the left side of the latter
-    entirely (security/f-001). ``docs/result-schema.json`` carries the matching
+    entirely (security/f-001). ``result-schema.json`` carries the matching
     ``pattern`` + ``maxLength`` on every field that reaches either sink.
     """
     return bool(run_id) and _RUN_ID_RE.match(run_id or "") is not None

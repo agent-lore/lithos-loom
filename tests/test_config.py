@@ -124,11 +124,13 @@ def test_work_dir_defaults_to_the_state_dir(
 ) -> None:
     """Never /tmp: it is emptied at boot, and run checkpoints, SSE cursors and
     the pidfile live in the work dir."""
-    monkeypatch.delenv("XDG_STATE_HOME")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    assert _load_without_work_dir(tmp_path) == (
-        tmp_path / "home/.local/state/lithos-loom/work"
-    )
+    default = tmp_path / "home/.local/state/lithos-loom/work"
+    monkeypatch.delenv("XDG_STATE_HOME")
+    assert _load_without_work_dir(tmp_path) == default
+    # A relative one would give each working directory its own daemon lock.
+    monkeypatch.setenv("XDG_STATE_HOME", "relative")
+    assert _load_without_work_dir(tmp_path) == default
 
 
 def test_work_dir_default_follows_xdg_state_home(

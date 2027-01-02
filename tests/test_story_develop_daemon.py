@@ -3,7 +3,7 @@
 Covers the three ``daemon_io`` concerns — task.json parsing, the
 project-context config lookup contract, result.json construction — plus the
 ``__main__`` daemon-mode wiring. Every produced result payload is validated
-against ``docs/result-schema.json`` via the runner's own validator, so the
+against ``src/lithos_loom/result-schema.json`` via the runner's own validator, so the
 plugin and the runner cannot drift apart silently.
 """
 
