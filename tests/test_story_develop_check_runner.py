@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from lithos_loom.plugins.story_develop import check_runner
 from lithos_loom.plugins.story_develop.check_set import (
     Check,
@@ -63,6 +65,24 @@ def test_merge_check_sets_preserves_order_and_handles_none() -> None:
     assert [r.check.name for r in merged.results] == ["lint", "test"]
     assert check_runner.merge_check_sets(None, b) is b  # either side may be None
     assert check_runner.merge_check_sets(a, None) is a
+
+
+@pytest.mark.parametrize(("first", "then"), [(False, True), (True, False)])
+def test_merge_check_sets_keeps_only_the_latest_verdict_of_a_check(
+    first: bool, then: bool
+) -> None:
+    """One check has one verdict: appending a re-run beside the old result would
+    let an earlier RED block for ever, since the floor blocks on ANY red row."""
+    parity = Check("repo-parity", "make check", "required", "candidate", raw_exit=True)
+    lint = CheckResult(Check("lint", "ruff", "required"), "ran", _gate(True))
+    base = CheckSetResult((CheckResult(parity, "ran", _gate(first)), lint))
+    rerun = CheckResult(parity, "ran", _gate(then))
+
+    merged = check_runner.merge_check_sets(base, CheckSetResult((rerun,)))
+
+    assert merged is not None
+    assert merged.results == (lint, rerun)
+    assert check_runner.gate_floor_blocks(merged, GateLedger()) is not then
 
 
 # ── the durable record of WHAT blocked (converge-push's report) ──────────

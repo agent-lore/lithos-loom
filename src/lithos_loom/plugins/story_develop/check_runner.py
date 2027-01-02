@@ -351,12 +351,16 @@ def merge_check_sets(
 
     Either side may be ``None`` (no fast checks ran, or the candidate export
     errored); the result preserves order — fast results then candidate results.
+    A check in both keeps only *extra*'s result: the floor blocks on any red
+    row, so a superseded RED left in the set would block for ever.
     """
     if base is None:
         return extra
     if extra is None:
         return base
-    return CheckSetResult(results=base.results + extra.results)
+    rerun = {r.check.name for r in extra.results}
+    kept = tuple(r for r in base.results if r.check.name not in rerun)
+    return CheckSetResult(results=kept + extra.results)
 
 
 def with_result(base: CheckSetResult | None, row: CheckResult) -> CheckSetResult:

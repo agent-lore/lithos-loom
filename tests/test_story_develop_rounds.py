@@ -922,6 +922,29 @@ def test_fast_gate_phase_runs_the_checks_on_an_admitted_unchanged_head(
     assert ctx.check_set is not None
 
 
+@pytest.mark.parametrize("passed", [False, True])
+def test_a_new_commit_drops_the_prior_verdict_when_there_are_no_fast_checks(
+    tmp_path: Path, passed: bool
+) -> None:
+    """With only candidate checks, nothing re-runs before the panel: the prior
+    commit's result must not be shown to the reviewers as this commit's, RED or
+    GREEN. Without a new commit the tree is unchanged and the result stands."""
+    ctx, _calls = _artifact_ctx(tmp_path, collects=False, panel_passes=True)
+    gate = GateResult(
+        command="make e2e", exit_code=0 if passed else 2, passed=passed, output_tail=""
+    )
+    prior = CheckSetResult((CheckResult(ctx.candidate_checks[0], "ran", gate),))
+    ctx.check_set, ctx.gate = prior, gate
+
+    ctx.new_commit = None
+    assert rounds_mod.fast_gate_phase(ctx, 2) is None
+    assert ctx.check_set is prior and ctx.gate is gate
+
+    ctx.new_commit = "b" * 40
+    assert rounds_mod.fast_gate_phase(ctx, 3) is None
+    assert ctx.check_set is None and ctx.gate is None
+
+
 def test_no_change_verdict_phase_ends_an_unapproved_validation_pass(
     tmp_path: Path, tmp_git_repo: Path
 ) -> None:

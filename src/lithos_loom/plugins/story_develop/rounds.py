@@ -592,6 +592,11 @@ def fast_gate_phase(ctx: RoundContext, round_no: int) -> CycleExit | None:
         ctx.check_set = check_set
         ctx.gate = check_set.test_gate if check_set is not None else None
         check_runner.persist_gate_ledger(ctx.config, ctx.gate_ledger)
+    elif target is not None:
+        # No fast checks (a project whose parity command is its only check):
+        # nothing overwrites the prior commit's candidate results, so drop them
+        # here. Kept, they would reach the panel as this commit's verdict.
+        ctx.check_set = ctx.gate = None
     if ctx.new_commit is not None and ctx.post_commit_row is not None:
         # PRD S4 / PR #388 review: the post-commit pass's verdict rides with
         # this commit's check-set (replacing the prior commit's row) so the
