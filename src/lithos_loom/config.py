@@ -40,7 +40,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, cast, overload
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 from lithos_loom.agent_ids import agent_id_problem, dispatch_hold_agent
 from lithos_loom.errors import ConfigError
@@ -471,6 +471,24 @@ def _default_config_candidates(environment: str | None) -> list[Path]:
     ]
 
 
+def _load_dotenv() -> None:
+    """Apply the ``LITHOS_*`` settings of ``.env`` in the current directory.
+
+    The real environment wins. Not ``load_dotenv()``, which without a path
+    searches upward from this file, so any ``.env`` above the install would
+    redirect the daemon. Other names are skipped, and ``${NAME}`` is not
+    expanded: the current directory may be a project's checkout, whose settings
+    must not reach loom or its subprocesses.
+    """
+    try:
+        values = dotenv_values(".env", interpolate=False)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"Could not read {Path('.env').absolute()}: {exc}") from exc
+    for name, value in values.items():
+        if name.startswith("LITHOS_") and value is not None:
+            os.environ.setdefault(name, value)
+
+
 def find_config_path() -> Path:
     """Locate the active config file via env var, env-named lookup, or default name.
 
@@ -480,7 +498,7 @@ def find_config_path() -> Path:
     2. If ``LITHOS_LOOM_ENVIRONMENT`` is set, search for ``config.<env>.toml``
     3. Otherwise search for plain ``config.toml``
     """
-    load_dotenv()
+    _load_dotenv()
     explicit = os.environ.get("LITHOS_LOOM_CONFIG", "")
     if explicit:
         p = Path(explicit).expanduser()
@@ -510,7 +528,7 @@ def load_config(path: Path | None = None) -> LoomConfig:
     When ``path`` is ``None`` the file is located via :func:`find_config_path`.
     Env-var overrides are applied after parsing.
     """
-    load_dotenv()
+    _load_dotenv()
     config_path = path if path is not None else find_config_path()
     environment = os.environ.get("LITHOS_LOOM_ENVIRONMENT") or None
 

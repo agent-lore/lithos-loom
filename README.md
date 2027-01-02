@@ -80,7 +80,7 @@ cp .env.example .env
 $EDITOR .env  # set LITHOS_URL
 ```
 
-`python-dotenv` loads `.env` from the current working directory automatically when Loom starts. You can also `export LITHOS_URL=...` in your shell rc.
+Loom reads the `LITHOS_*` variables of `.env` in the current working directory when it starts, and nothing else from it. You can also `export LITHOS_URL=...` in your shell rc.
 
 ### 4. Validate the config
 

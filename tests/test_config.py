@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
+import lithos_loom
 from lithos_loom.config import (
     DEFAULT_GITHUB_WATCHER_COORD_DOC,
     DEFAULT_GITHUB_WATCHER_POLL_INTERVAL,
@@ -38,6 +43,74 @@ def test_lithos_url_env_override_wins(
     monkeypatch.setenv("LITHOS_URL", "http://override:9999")
     cfg = load_config()
     assert cfg.orchestrator.lithos_url == "http://override:9999"
+
+
+@pytest.mark.parametrize(
+    ("dotenv", "environ", "expected"),
+    [
+        (None, {}, "http://from-config"),
+        ("LITHOS_URL=http://from-dotenv", {}, "http://from-dotenv"),
+        (
+            "LITHOS_URL=http://from-dotenv",
+            {"LITHOS_URL": "http://from-environ"},
+            "http://from-environ",
+        ),
+    ],
+)
+def test_dotenv_is_read_from_the_current_directory_only(
+    tmp_path: Path, dotenv: str | None, environ: dict[str, str], expected: str
+) -> None:
+    """#486: never from a directory above the install or above the current one,
+    where any stray ``.env`` would redirect the daemon.
+
+    Runs the real command from a copied install: inside pytest, or under
+    ``python -c``, python-dotenv can choose its starting directory differently.
+    """
+    install = tmp_path / "install"
+    shutil.copytree(Path(lithos_loom.__file__).parent, install / "lithos_loom")
+    (tmp_path / ".env").write_text("LITHOS_URL=http://from-above")
+    (tmp_path / "config.toml").write_text(
+        '[orchestrator]\nagent_id = "a"\nlithos_url = "http://from-config"\n'
+    )
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    if dotenv is not None:
+        (cwd / ".env").write_text(dotenv)
+    config = str(tmp_path / "config.toml")
+    done = subprocess.run(
+        [sys.executable, "-m", "lithos_loom", "validate-config", "--config", config],
+        cwd=cwd,
+        env={**os.environ, "PYTHONPATH": str(install), **environ},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert f"lithos_url: {expected}\n" in done.stdout
+
+
+def test_dotenv_of_a_project_checkout_sets_only_lithos_names(
+    tmp_path: Path, loom_config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Commands run from a project's checkout, whose own settings must not
+    reach the processes loom starts."""
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "LOOM_TEST_PROJECT_HOST=project\nLITHOS_URL=http://${LOOM_TEST_PROJECT_HOST}\n"
+    )
+    cfg = load_config(loom_config_env)
+    assert "LOOM_TEST_PROJECT_HOST" not in os.environ
+    # Not expanded: the skipped name would otherwise still steer loom.
+    assert cfg.orchestrator.lithos_url == "http://${LOOM_TEST_PROJECT_HOST}"
+
+
+def test_undecodable_dotenv_is_a_config_error_naming_the_file(
+    tmp_path: Path, loom_config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_bytes(b"NAME=\xff\xfe\n")
+    with pytest.raises(ConfigError, match=str(tmp_path / ".env")):
+        load_config(loom_config_env)
 
 
 def test_lithos_url_env_override_preserves_obsidian_sync(

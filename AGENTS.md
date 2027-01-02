@@ -10,7 +10,7 @@ Workflow orchestration daemon for [Lithos](https://github.com/agent-lore/lithos)
 - `make diagrams` — regenerates `docs/generated/` (it is `pytest tests/guardrail/ -q`). `make test` rewrites it too, so commit the result after any test run; the CI job `diagrams` fails on drift. The same job measures the PR's base and head and runs the quality review; `make metrics-diff CHECK=1` is the local equivalent. The architecture-metrics snapshot is **not** committed: it is measured on demand (`scripts/measure.py`) and written locally to the git-ignored `.guardrail/`. Never add `metrics.json`/`metrics.md` to `docs/generated/`.
 - `make gate-exec` — executes every Python check-catalog command for real (`tests/test_check_catalog_exec.py`): the real gate path in the sandbox image, against a generated clean fixture (every check must run and pass) and a defective one (every check must block), uv-managed and bare. Host only: needs docker, the `ralph-sandbox` image (`LOOM_GATE_EXEC_IMAGE` overrides) and the network; a few minutes. **Not part of `make check` or CI** — see the gate-definitions rule below.
 - `uv run lithos-loom run` — the daemon runs on the host, not in docker (README explains why). Restart with `lithos-loom drain` first so no in-flight run is killed; a plain SIGTERM is safe but costs the run.
-- Config: `LITHOS_LOOM_ENVIRONMENT=dev` selects `config.dev.toml` from `./` then `$XDG_CONFIG_HOME/lithos-loom/`; `LITHOS_LOOM_CONFIG=/abs/path.toml` beats everything; `.env` in the CWD is loaded.
+- Config: `LITHOS_LOOM_ENVIRONMENT=dev` selects `config.dev.toml` from `./` then `$XDG_CONFIG_HOME/lithos-loom/`; `LITHOS_LOOM_CONFIG=/abs/path.toml` beats everything; `LITHOS_*` names in the CWD's `.env` are loaded.
 
 ## Rules
 
