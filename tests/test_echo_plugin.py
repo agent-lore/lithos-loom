@@ -13,10 +13,11 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+import lithos_loom
 from lithos_loom.plugins.echo.__main__ import main
 
 _SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[1] / "docs" / "result-schema.json").read_text()
+    Path(lithos_loom.__file__).with_name("result-schema.json").read_text()
 )
 
 

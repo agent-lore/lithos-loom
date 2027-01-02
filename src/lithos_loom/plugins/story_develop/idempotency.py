@@ -21,7 +21,7 @@ and daemon restarts.
 **What short-circuits.** Only a record that is itself a *completed/succeeded*
 result replays. Three gates, all required (AC4): it claims success
 (``status == "succeeded"`` and ``exit_code == 0``); it validates against the
-full plugin ``result.json`` schema (``docs/result-schema.json``) — so a record
+full plugin ``result.json`` schema (``result-schema.json``) — so a record
 missing required fields like ``schema_version`` / ``task_id``, or otherwise
 violating the contract, is NOT replayable even when it claims success (replaying
 it would hand the runner an invalid result and the task would not stay cleanly

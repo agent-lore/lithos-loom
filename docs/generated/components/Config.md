@@ -11,11 +11,12 @@ TOML config discovery/loading and the config dataclasses (LoomConfig, Orchestrat
 
 | Module | Size | Classes | Functions |
 |---|---|---:|---:|
-| `lithos_loom.config` | L | 11 | 3 |
+| `lithos_loom.config` | L | 11 | 4 |
 
 ## Public API
 
 ### `lithos_loom.config`
+- def `default_work_dir` — Where runs are staged when the config sets no ``work_dir``: ``$XDG_STATE_HOME/lithos-loom/work``, else under ``~/.local/state``.
 - def `parse_log_level` — Validate and narrow a string to a ``LogLevel`` literal.
 - class `OrchestratorConfig`
 - class `ProjectConfig`

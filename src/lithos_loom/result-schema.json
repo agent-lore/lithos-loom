@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/agent-lore/lithos-loom/blob/main/docs/result-schema.json",
+  "$id": "https://github.com/agent-lore/lithos-loom/blob/main/src/lithos_loom/result-schema.json",
   "title": "lithos-loom plugin result.json",
   "description": "Atomic JSON file every plugin writes on exit. See docs/SPECIFICATION.md §5.",
   "type": "object",

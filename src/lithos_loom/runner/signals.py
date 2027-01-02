@@ -10,9 +10,9 @@ conventional 128 + 15.
 
 The lifetime bind (#407 slice 2b re-reviews, then f6537c52): a child loom
 spawned dies with loom. The child is bound to the **spawner**, not to
-whatever process happens to be its immediate parent — the route command is
+whatever process happens to be its immediate parent — a route command may be
 ``uv run python -m …`` and ``uv run`` spawns python rather than exec'ing it,
-so the plugin's parent is ``uv``; a bind that asked "is my parent the
+so the plugin's parent is then ``uv``; a bind that asked "is my parent the
 spawner?" exited every story-develop run at startup (loom task f6537c52).
 """
 

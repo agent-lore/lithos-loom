@@ -56,6 +56,9 @@ def clean_loom_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real ``~/.local/state`` (a test that exercises the daemon happy path now
     records a completion); a test that wants to drive the store explicitly just
     re-points the same var.
+
+    ``XDG_STATE_HOME`` moves for the same reason: the default ``work_dir`` lies
+    under it, so a config without one must not resolve to the developer's own.
     """
     for var in (
         "LITHOS_URL",
@@ -66,6 +69,7 @@ def clean_loom_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv(
         "LITHOS_LOOM_IDEMPOTENCY_DIR", str(tmp_path / "idempotency-store")
     )
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
 
 
 _FIXTURE_ROUTE_CMD = (

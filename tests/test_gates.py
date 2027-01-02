@@ -889,7 +889,7 @@ def test_is_plain_run_id_is_the_one_rule_for_both_sinks() -> None:
     for good in ("1a2b3c4d", "run.1", "run_id-2", "x" * 64):
         assert is_plain_run_id(good) is True, good
     # NB `.` / `..` match the handle rule (a run id may carry a dot, and the
-    # `pattern` in docs/result-schema.json says the same thing) — what stops
+    # `pattern` in src/lithos_loom/result-schema.json says the same thing) — what stops
     # them at the path sink is the containment check beside the join, which is
     # why the resume path has both.
     for bad in (

@@ -26,7 +26,7 @@ Daemon mode (T10)::
 The route-runner contract: the task arrives as ``task.json`` (no Lithos
 fetch needed — the runner claimed it), reviewer config is resolved from the
 project-context doc's ``develop_*`` metadata, and the outcome is written
-atomically to ``--result-file`` per ``docs/result-schema.json`` (plus the
+atomically to ``--result-file`` per ``result-schema.json`` (plus the
 same Lithos findings post as ``--task-id`` mode). ``--repo`` still comes
 from the route's command template — the daemon knows tasks, not checkouts.
 The shared core is :func:`lithos_loom.plugins.story_develop.develop.develop`.

@@ -16,7 +16,14 @@
 agent_id = "lithos-orchestrator-samsara"
 lithos_url = "http://localhost:8765"
 # task events are pushed from <lithos_url>/events; no polling cadence.
-work_dir = "/tmp/lithos-loom"
+# Run checkpoints, SSE cursors and the pidfile live here, and so do the runs
+# that are kept for triage (hundreds of MB each), so choose a disk with room.
+# Never /tmp, which many distributions empty at boot. Create it once:
+#   sudo install -d -o "$USER" -g "$(id -gn)" -m 0700 /var/lib/lithos-loom
+# Left out, it is ~/.local/state/lithos-loom/work, created on first use.
+# Run `lithos-loom drain` before changing it: the lock that keeps a second
+# daemon from starting is in here too.
+work_dir = "/var/lib/lithos-loom"
 log_level = "info"
 retain_failed_workdirs = true
 # Serial admission (PRD pr-reconciliation S6): a PR-producing route claims a
@@ -50,7 +57,9 @@ codex_config = "/home/you/.codex-lithos"
 #
 # Bundled plugins. Each route's `command` is invoked as a subprocess;
 # substitution tokens {{task_json}}, {{work_dir}}, {{result_file}} are
-# filled in by the daemon.
+# filled in by the daemon, and {{python}} is the interpreter the daemon itself
+# runs on, so a plugin always runs the daemon's own version of loom. Do not
+# write `uv run python` instead: it finds loom only from inside a checkout.
 
 # prd-decompose is a stub: its entry point raises NotImplementedError
 # (docs/SPECIFICATION.md §12), so a task tagged `trigger:prd-decompose`
@@ -59,7 +68,7 @@ codex_config = "/home/you/.codex-lithos"
 #
 # [[routes]]
 # name = "prd-decompose"
-# command = "uv run python -m lithos_loom.plugins.prd_decompose --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
+# command = "{{python}} -m lithos_loom.plugins.prd_decompose --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
 # max_runtime_seconds = 1800
 #
 # [routes.match]
@@ -142,7 +151,7 @@ name = "story-develop"
 # flags may be appended here as a ROUTE-LEVEL DEFAULT that project/task
 # metadata overrides (they fill only what metadata leaves unset), e.g.:
 #   ... --repo {{repo}} --coder-effort high --reviewer-effort high
-command = "uv run python -m lithos_loom.plugins.story_develop --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}} --repo {{repo}}"
+command = "{{python}} -m lithos_loom.plugins.story_develop --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}} --repo {{repo}}"
 # A multi-round develop loop with containerised agents is slow, and
 # usage-limit pauses count against the wall clock too; budget a working day.
 max_runtime_seconds = 28800
@@ -166,7 +175,7 @@ tags = ["trigger:story-develop"]
 # to enable.
 # [[routes]]
 # name = "echo"
-# command = "uv run python -m lithos_loom.plugins.echo --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
+# command = "{{python}} -m lithos_loom.plugins.echo --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
 # max_runtime_seconds = 60
 #
 # [routes.match]

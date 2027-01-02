@@ -16,7 +16,7 @@ It is the orchestration layer that connects Lithos to coding agents — replacin
 - [`docs/cli/project-github-repos.md`](docs/cli/project-github-repos.md) — `project add-github-repo` / `remove-github-repo` / `enable-github` / `disable-github` / `migrate-github-tags` reference.
 - [`docs/cli/brief-reviews.md`](docs/cli/brief-reviews.md) — `brief-reviews` report reference.
 - [`docs/macros/README.md`](docs/macros/README.md) — Templater macro install + behaviour notes.
-- [`docs/result-schema.json`](docs/result-schema.json) — plugin `result.json` JSON Schema.
+- [`src/lithos_loom/result-schema.json`](src/lithos_loom/result-schema.json) — plugin `result.json` JSON Schema.
 - [`docs/prd/`](docs/prd/) — PRDs for queued work (Track 2 plugin bodies, A1–A10 roadmap, GitHub watcher, capture-macro tag parsing). Shipped PRDs are under [`docs/prd/archive/`](docs/prd/archive/).
 
 ## Requirements

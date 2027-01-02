@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
+import lithos_loom
 from lithos_loom.errors import PluginContractError
 from lithos_loom.plugin_runner import (
     run_plugin,
@@ -289,6 +293,93 @@ async def test_run_plugin_validates_result_against_schema(tmp_path: Path) -> Non
             work_dir=work_dir,
             result_file=work_dir / "result.json",
         )
+
+
+def test_an_installed_package_dispatches_without_a_checkout(tmp_path: Path) -> None:
+    """The package directory alone must do: a release or a wheel has no
+    ``docs/`` or other repository file above it to fall back on."""
+    install = tmp_path / "install"
+    shutil.copytree(Path(lithos_loom.__file__).parent, install / "lithos_loom")
+    script = tmp_path / "dispatch.py"
+    script.write_text(
+        dedent(
+            """\
+            import asyncio, sys
+            from pathlib import Path
+            from lithos_loom.plugin_runner import run_plugin
+
+            work = Path(sys.argv[1])
+            (work / "task.json").write_text('{"task": {"id": "t-1"}}')
+            result = asyncio.run(
+                run_plugin(
+                    command="{{python}} -m lithos_loom.plugins.echo "
+                    "--task-json {{task_json}} --work-dir {{work_dir}} "
+                    "--result-file {{result_file}}",
+                    task_json_path=work / "task.json",
+                    work_dir=work,
+                    result_file=work / "result.json",
+                )
+            )
+            print(sys.modules["lithos_loom"].__file__, result["status"])
+            """
+        )
+    )
+    work_dir = tmp_path / "wd"
+    work_dir.mkdir()
+    done = subprocess.run(
+        [sys.executable, str(script), str(work_dir)],
+        cwd=work_dir,
+        env={**os.environ, "PYTHONPATH": str(install)},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == [
+        str(install / "lithos_loom" / "__init__.py"),
+        "succeeded",
+    ]
+
+
+@pytest.mark.parametrize("quote", ["", '"'], ids=["bare", "quoted"])
+async def test_run_plugin_python_token_is_the_running_interpreter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quote: str
+) -> None:
+    """A plugin runs on the interpreter of the daemon that dispatched it, by
+    the path the daemon was started with: resolving the symlink would leave
+    the venv. Every path has a space, and a route may quote its tokens."""
+    interpreter = tmp_path / "release one" / "python"
+    interpreter.parent.mkdir()
+    interpreter.symlink_to(sys.executable)
+    monkeypatch.setattr(sys, "executable", str(interpreter))
+    plugin = _write_fake_plugin(
+        tmp_path / "plugin.py",
+        body=dedent(
+            """\
+            payload = {
+                "schema_version": 1,
+                "task_id": sys.executable,
+                "status": "succeeded",
+                "exit_code": 0,
+            }
+            with open(args.result_file, "w") as fh:
+                json.dump(payload, fh)
+            """
+        ),
+    )
+    work_dir = tmp_path / "work dir"
+    result = await run_plugin(
+        command=(
+            "{{python}} PLUGIN --task-json {{task_json}} "
+            "--work-dir {{work_dir}} --result-file {{result_file}}"
+        )
+        .replace("{{", quote + "{{")
+        .replace("}}", "}}" + quote)
+        .replace("PLUGIN", str(plugin)),
+        task_json_path=work_dir / "task.json",
+        work_dir=work_dir,
+        result_file=work_dir / "result.json",
+    )
+    assert result["task_id"] == str(interpreter)
 
 
 async def test_run_plugin_raises_when_result_file_missing(tmp_path: Path) -> None:
