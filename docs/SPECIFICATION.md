@@ -271,7 +271,7 @@ Loom reads one TOML file per process. Discovery order:
 2. `LITHOS_LOOM_ENVIRONMENT=<env>` selects `config.<env>.toml` from `./` then `$XDG_CONFIG_HOME/lithos-loom/`
 3. Plain `config.toml` from the same locations
 
-`python-dotenv` loads `.env` from the current working directory at startup, primarily for `LITHOS_URL`.
+At startup Loom reads `LITHOS_*` variables, primarily `LITHOS_URL`, from `.env` in the current working directory. Only that directory is searched, a variable already set in the environment wins, `${NAME}` is not expanded, and other names in the file are ignored, because the directory may be a project's checkout with settings of its own.
 
 ### 3.1 Full TOML Reference
 
