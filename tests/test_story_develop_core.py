@@ -2795,6 +2795,64 @@ def test_candidate_stage_reruns_on_a_new_committed_sha(
     assert candidate_calls[0][1] != candidate_calls[1][1]  # distinct gated_sha
 
 
+@pytest.mark.parametrize(
+    ("verdicts", "status", "blocking"),
+    [
+        # RED, then fixed by round 2's commit: nothing holds approval any more.
+        ([False, True], "approved", []),
+        # round 2's panel files a finding, so round 2's tree never got a full
+        # build; round 3's GREEN is the only verdict its tree has.
+        ([False, None, True], "approved", []),
+        # RED throughout: each tree's own failure still blocks, named once.
+        ([False, False], "max_rounds", ["repo-parity"]),
+    ],
+)
+def test_a_lone_candidate_check_is_judged_on_the_current_commit_only(
+    monkeypatch: pytest.MonkeyPatch,
+    config: DevelopConfig,
+    verdicts: list[bool | None],
+    status: str,
+    blocking: list[str],
+) -> None:
+    """A project whose parity command is its ONLY check has no fast gate to
+    replace the check-set on a new commit. An earlier commit's RED must still be
+    dropped: kept, it blocks every later round however green the tree is."""
+    from dataclasses import replace
+
+    from lithos_loom.plugins.story_develop.check_set import (
+        Check,
+        CheckResult,
+        CheckSetResult,
+    )
+
+    parity = Check("repo-parity", "make check", "required", "candidate", raw_exit=True)
+    monkeypatch.setattr(check_runner_mod, "build_check_set", lambda cfg, wt: (parity,))
+    ran: list[int] = []
+
+    def fake_run_check_set(cfg, wt, sha, round_no, checks, gate_ledger=None):
+        ran.append(round_no)
+        passed = verdicts[round_no - 1]
+        assert checks == (parity,) and passed is not None
+        gate = GateResult(
+            command=parity.command,
+            exit_code=0 if passed else 2,
+            passed=passed,
+            output_tail="x",
+        )
+        return CheckSetResult((CheckResult(parity, "ran", gate),))
+
+    monkeypatch.setattr(check_runner_mod, "run_check_set", fake_run_check_set)
+    cfg = replace(config, max_rounds=len(verdicts))
+    reviews = [{"text": _FINDINGS_MAJOR if v is None else _LGTM} for v in verdicts]
+    _install_fakes(monkeypatch, cfg, reviews=reviews)
+    result = develop_mod.develop(cfg)
+
+    assert result.status == status
+    assert result.rounds == len(verdicts)
+    assert ran == [n for n, v in enumerate(verdicts, 1) if v is not None]
+    assert [c.name for c in result.blocking_checks] == blocking
+
+
 # --- converge entry: parameterized loop on an existing PR branch --------------
 
 

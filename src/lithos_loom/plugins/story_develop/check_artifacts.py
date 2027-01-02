@@ -238,7 +238,7 @@ def stale_capture_hold(
     ``stale``). Triggering on *any* errored candidate check would falsely
     hold runs whose candidate set carries non-artifact checks (thorough's
     dep-audit / coverage / semgrep), including errored results an earlier
-    round's ``merge_check_sets`` carried forward. Errored candidate checks
+    round on the same commit left in the set. Errored candidate checks
     are still NAMED in the notice as the likely cause when stale. Residual,
     accepted: a first-round errored capture with no snapshots at all
     classifies ``no_artifacts`` and seals — the floor's errored-passes
