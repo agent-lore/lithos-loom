@@ -5,8 +5,9 @@ Plugins are stateless subprocesses invoked with three flags:
     <command> --task-json <path> --work-dir <path> --result-file <path>
 
 The route TOML's ``command`` field is a template; this module substitutes
-the three ``{{task_json}}`` / ``{{work_dir}}`` / ``{{result_file}}`` tokens
-and then ``shlex.split``s the result into argv.
+the three ``{{task_json}}`` / ``{{work_dir}}`` / ``{{result_file}}`` tokens,
+and ``{{python}}`` for the daemon's own interpreter, and then ``shlex.split``s
+the result into argv.
 
 The plugin writes its outcome atomically to ``--result-file`` (using
 :func:`write_result_atomically` here, or any equivalent atomic-rename
@@ -27,6 +28,7 @@ import json
 import logging
 import os
 import shlex
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -78,7 +80,8 @@ async def run_plugin(
     command:
         The route's ``command`` template. The three ``{{task_json}}``,
         ``{{work_dir}}``, and ``{{result_file}}`` tokens are substituted
-        with the absolute paths supplied here.
+        with the absolute paths supplied here, and ``{{python}}`` with this
+        process's interpreter.
     task_json_path, work_dir, result_file:
         Absolute paths the plugin will read / write.
     max_runtime_seconds:
@@ -100,8 +103,8 @@ async def run_plugin(
 
     # #407: the plugin binds its lifetime to this process — a SIGKILLed
     # route-runner must not leave a story run going on without it. Bound to
-    # this process as an ANCESTOR (f6537c52): the configured command is
-    # `uv run python -m …`, so the plugin's parent is uv, not us.
+    # this process as an ANCESTOR (f6537c52): a configured command may be a
+    # wrapper such as `uv run python -m …`, whose child the plugin then is.
     proc = await asyncio.create_subprocess_exec(*argv, env=bound_child_env(env))
     try:
         if max_runtime_seconds is None:
@@ -144,9 +147,11 @@ def _build_argv(
     command: str, task_json_path: Path, work_dir: Path, result_file: Path
 ) -> list[str]:
     substituted = (
-        command.replace("{{task_json}}", str(task_json_path))
-        .replace("{{work_dir}}", str(work_dir))
-        .replace("{{result_file}}", str(result_file))
+        command.replace("{{task_json}}", shlex.quote(str(task_json_path)))
+        .replace("{{work_dir}}", shlex.quote(str(work_dir)))
+        .replace("{{result_file}}", shlex.quote(str(result_file)))
+        # Unresolved on purpose: the venv's python is a symlink out of the venv.
+        .replace("{{python}}", shlex.quote(sys.executable))
     )
     argv = shlex.split(substituted)
     if not argv:

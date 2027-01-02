@@ -291,6 +291,44 @@ async def test_run_plugin_validates_result_against_schema(tmp_path: Path) -> Non
         )
 
 
+async def test_run_plugin_python_token_is_the_running_interpreter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin runs on the interpreter of the daemon that dispatched it, by
+    the path the daemon was started with: resolving the symlink would leave
+    the venv. Every path has a space, so each token must be quoted."""
+    interpreter = tmp_path / "release one" / "python"
+    interpreter.parent.mkdir()
+    interpreter.symlink_to(sys.executable)
+    monkeypatch.setattr(sys, "executable", str(interpreter))
+    plugin = _write_fake_plugin(
+        tmp_path / "plugin.py",
+        body=dedent(
+            """\
+            payload = {
+                "schema_version": 1,
+                "task_id": sys.executable,
+                "status": "succeeded",
+                "exit_code": 0,
+            }
+            with open(args.result_file, "w") as fh:
+                json.dump(payload, fh)
+            """
+        ),
+    )
+    work_dir = tmp_path / "work dir"
+    result = await run_plugin(
+        command=(
+            f"{{{{python}}}} {plugin} --task-json {{{{task_json}}}} "
+            "--work-dir {{work_dir}} --result-file {{result_file}}"
+        ),
+        task_json_path=work_dir / "task.json",
+        work_dir=work_dir,
+        result_file=work_dir / "result.json",
+    )
+    assert result["task_id"] == str(interpreter)
+
+
 async def test_run_plugin_raises_when_result_file_missing(tmp_path: Path) -> None:
     plugin = _write_fake_plugin(
         tmp_path / "plugin.py",

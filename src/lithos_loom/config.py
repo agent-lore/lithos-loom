@@ -15,7 +15,7 @@ The TOML schema is documented in ``docs/SPECIFICATION.md`` §3.1; the shape is:
     [orchestrator]
     agent_id = "lithos-orchestrator-<host>"
     lithos_url = "http://localhost:8765"
-    work_dir = "/tmp/lithos-loom"
+    work_dir = "/var/lib/lithos-loom"
 
     [projects.<name>]
     repo = "/path/to/local/repo"
@@ -58,7 +58,6 @@ __all__ = [
     "DEFAULT_OBSIDIAN_PROJECTS_DIR",
     "DEFAULT_OBSIDIAN_RESOLVED_TTL_DAYS",
     "DEFAULT_OBSIDIAN_TASKS_FILE",
-    "DEFAULT_WORK_DIR",
     "Backoff",
     "GitHubWatcherConfig",
     "LogLevel",
@@ -72,6 +71,7 @@ __all__ = [
     "RouteMatch",
     "StoryDevelopConfig",
     "SubscriptionConfig",
+    "default_work_dir",
     "find_config_path",
     "load_config",
     "parse_log_level",
@@ -91,7 +91,6 @@ _VALID_ON_PERSISTENT_FAILURE: set[str] = {"friction", "ignore"}
 # ── Defaults ───────────────────────────────────────────────────────────
 
 DEFAULT_CONFIG_FILENAME = "config.toml"
-DEFAULT_WORK_DIR = Path("/tmp/lithos-loom")  # noqa: S108 — operator-overridable default work dir on a single-operator host, not a secret-bearing temp file  # nosec B108
 DEFAULT_LOG_LEVEL: LogLevel = "info"
 DEFAULT_OBSIDIAN_TASKS_FILE = Path("_lithos/tasks.md")
 DEFAULT_OBSIDIAN_RESOLVED_TTL_DAYS = 7
@@ -103,6 +102,17 @@ DEFAULT_GITHUB_WATCHER_COORD_DOC = (
 )
 DEFAULT_GITHUB_WATCHER_RESOLVED_REPLAY_DAYS = 7
 DEFAULT_GITHUB_WATCHER_RECONCILE_INTERVAL_MINUTES = 60
+
+
+def default_work_dir() -> Path:
+    """Where runs are staged when the config sets no ``work_dir``:
+    ``$XDG_STATE_HOME/lithos-loom/work``, else under ``~/.local/state``.
+
+    Not ``/tmp``: many distributions empty it at boot, and the work dir holds
+    run checkpoints, SSE cursors and the pidfile."""
+    xdg = os.environ.get("XDG_STATE_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".local" / "state"
+    return base / "lithos-loom" / "work"
 
 
 def parse_log_level(value: str) -> LogLevel:
@@ -121,7 +131,7 @@ def parse_log_level(value: str) -> LogLevel:
 class OrchestratorConfig:
     agent_id: str
     lithos_url: str
-    work_dir: Path = DEFAULT_WORK_DIR
+    work_dir: Path = field(default_factory=default_work_dir)
     log_level: LogLevel = DEFAULT_LOG_LEVEL
     retain_failed_workdirs: bool = True
     max_open_delivered_prs: int = 1
@@ -556,7 +566,7 @@ def _parse_orchestrator(data: Any, config_path: Path) -> OrchestratorConfig:
     _check_agent_id(agent_id, config_path)
     lithos_url = _required_str(data, "lithos_url", config_path, "orchestrator")
     work_dir = _optional_path(
-        data, "work_dir", DEFAULT_WORK_DIR, config_path, "orchestrator"
+        data, "work_dir", default_work_dir(), config_path, "orchestrator"
     )
     if "max_concurrency" in data:
         # Removed 2026-09-29 (#85): parsed since May and never enforced —

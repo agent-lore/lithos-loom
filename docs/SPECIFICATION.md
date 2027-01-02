@@ -281,7 +281,7 @@ Loom reads one TOML file per process. Discovery order:
 [orchestrator]
 agent_id      = "lithos-orchestrator-<host>"  # claim attribution; must be unique per host; a valid Lithos agent id, at most 56 characters (§3.2)
 lithos_url    = "http://localhost:8765"        # Lithos MCP-over-SSE endpoint
-work_dir      = "/tmp/lithos-loom"             # per-task staging tree
+work_dir      = "/var/lib/lithos-loom"         # run dirs and their checkpoints, SSE cursors, the supervisor pidfile; default $XDG_STATE_HOME/lithos-loom/work (~/.local/state/…). Not /tmp, which many distributions empty at boot. Drain before changing it (§4.1a)
 log_level              = "info"                # debug | info | warning | error
 retain_failed_workdirs = true                  # keep failed work-dirs for triage
 max_open_delivered_prs       = 1               # serial admission (PRD S6): open `pr` gates a project may hold before PR-producing routes stop claiming its ready stories; escalated gates and gates whose story is already terminal (#372) excluded; 0 = unlimited; per-project override = the same key in the context doc
@@ -317,6 +317,7 @@ codex_config  = "/home/you/.codex-lithos"      # optional, parsed but unused tod
 #   {{task_json}}    — path to the task envelope JSON (read-only)
 #   {{work_dir}}     — per-task staging dir under orchestrator.work_dir
 #   {{result_file}}  — path the plugin must atomically write
+#   {{python}}       — the interpreter the daemon runs on (§5.1)
 #   {{repo}}         — [projects.<slug>].repo for the task's metadata.project
 #                      (one route serves all projects; unresolvable → finding)
 
@@ -324,7 +325,7 @@ codex_config  = "/home/you/.codex-lithos"      # optional, parsed but unused tod
 # `examples/lithos-loom.toml` ships this stanza commented out. Do not enable it.
 [[routes]]
 name = "prd-decompose"
-command = "uv run python -m lithos_loom.plugins.prd_decompose --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
+command = "{{python}} -m lithos_loom.plugins.prd_decompose --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}}"
 max_runtime_seconds = 1800
 human_blocking = false  # if true, surfaced in Obsidian projection once claimed
 
@@ -337,7 +338,7 @@ tags = ["trigger:prd-decompose"]  # task must carry ALL listed tags
 # leaves an approved task OPEN for human merge (see §2.2).
 [[routes]]
 name = "story-develop"
-command = "uv run python -m lithos_loom.plugins.story_develop --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}} --repo {{repo}}"
+command = "{{python}} -m lithos_loom.plugins.story_develop --task-json {{task_json}} --work-dir {{work_dir}} --result-file {{result_file}} --repo {{repo}}"
 max_runtime_seconds = 28800
 completes_task = false
 
@@ -548,6 +549,8 @@ lithos-loom drain [-c config.toml] [--timeout SECONDS]
 ```
 
 `--timeout` (default `0`, no deadline) bounds the wait only: when it runs out the daemon keeps draining and `drain` says so. Exit codes: `0` the daemon exited; `1` no daemon to signal (no pidfile, a stale one, or the signal could not be sent — reported, never guessed at); `2` the timeout ran out with the daemon still draining (stop it now with SIGTERM if you must — a killed remediation round is refunded).
+
+`drain` sees only the daemon of the `work_dir` in the config it loads, and so does the lock that refuses a second daemon. Change `work_dir` after the drain, never before: an edited config finds no daemon to drain, and lets a second one start beside the first. The same holds for a config that leaves `work_dir` out when an upgrade changes the default, which was `/tmp/lithos-loom` until January 2027: drain before upgrading, or set the old path in the config, drain, and remove it again. Commands over past runs (`develop list`, `attach`, `resume`, `deliver`) look in the configured `work_dir` too, so finish what you want to keep first.
 
 ### 4.2 `lithos-loom validate-config`
 
@@ -1021,7 +1024,9 @@ Plugins are subprocesses invoked by a route-runner. They receive a small CLI sur
 - `--work-dir`: per-task staging directory at `<orchestrator.work_dir>/<task_id>/`. The plugin owns the tree; the runner reads only the result file.
 - `--result-file`: path the plugin must write atomically (temp file + fsync + rename). Partial files must never be observable.
 
-Substitution tokens (`{{task_json}}`, `{{work_dir}}`, `{{result_file}}`) in the route's `command` are filled in by the runner before fork.
+Substitution tokens (`{{task_json}}`, `{{work_dir}}`, `{{result_file}}`) in the route's `command` are filled in, shell-quoted, by the runner before fork.
+
+  **`{{python}}` substitution.** `{{python}}` is the interpreter the daemon itself runs on, shell-quoted. A bundled plugin's route starts with it (`{{python}} -m lithos_loom.plugins.<name> …`), so the plugin runs the same loom as the daemon that dispatched it, whatever the daemon's working directory is. It is the path the daemon was started with, not resolved further: where a symlink selects between installed versions, start the daemon through a version's own `lithos-loom` script, whose first line names that version's interpreter. A daemon started as `<symlink>/bin/python -m lithos_loom` follows the symlink when it moves. `uv run python` in its place resolves loom through the working directory and works only from a checkout.
 
 ### 5.2 Result Schema
 

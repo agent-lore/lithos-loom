@@ -105,6 +105,48 @@ def test_environment_picks_per_env_config(
     assert cfg.environment == "prod"
 
 
+def _load_without_work_dir(tmp_path: Path) -> Path:
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        dedent(
+            """
+            [orchestrator]
+            agent_id = "no-work-dir"
+            lithos_url = "http://localhost:8765"
+            """
+        )
+    )
+    return load_config(cfg_path).orchestrator.work_dir
+
+
+def test_work_dir_defaults_to_the_state_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never /tmp: it is emptied at boot, and run checkpoints, SSE cursors and
+    the pidfile live in the work dir."""
+    monkeypatch.delenv("XDG_STATE_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert _load_without_work_dir(tmp_path) == (
+        tmp_path / "home/.local/state/lithos-loom/work"
+    )
+
+
+def test_work_dir_default_follows_xdg_state_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
+    assert _load_without_work_dir(tmp_path) == tmp_path / "xdg/lithos-loom/work"
+
+
+def test_example_config_runs_outside_a_checkout_and_outside_tmp() -> None:
+    """Operators copy it: a `uv run` route works only from a checkout."""
+    cfg = load_config(Path(__file__).parents[1] / "examples" / "lithos-loom.toml")
+    assert not cfg.orchestrator.work_dir.is_relative_to("/tmp")
+    assert cfg.routes
+    for route in cfg.routes:
+        assert route.command.startswith("{{python}} -m lithos_loom.plugins.")
+
+
 def test_removed_max_concurrency_key_is_ignored_with_a_warning(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
